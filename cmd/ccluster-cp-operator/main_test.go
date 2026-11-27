@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/NVIDIA/ccluster/internal/manager"
 )
 
 func TestResolveNamespaces(t *testing.T) {
@@ -114,7 +116,7 @@ func TestDefaultFlagsFromEnv(t *testing.T) {
 	t.Run("environment sets each type", func(t *testing.T) {
 		fs, revision, workers, resync, _ := newFlags()
 		dnsEnabled := fs.Bool("dns-enabled", false, "")
-		err := defaultFlagsFromEnv(fs, inherited, env(map[string]string{
+		err := manager.DefaultFlagsFromEnv(fs, inherited, env(map[string]string{
 			"CCLUSTER_CATALOG_REVISION":                       "v1.2.3",
 			"CCLUSTER_COMPONENTSET_MAX_CONCURRENT_RECONCILES": "8",
 			"CCLUSTER_INFRAPLANE_RESYNC_PERIOD":               "1m",
@@ -130,7 +132,7 @@ func TestDefaultFlagsFromEnv(t *testing.T) {
 
 	t.Run("command line wins", func(t *testing.T) {
 		fs, revision, _, _, _ := newFlags()
-		if err := defaultFlagsFromEnv(fs, inherited,
+		if err := manager.DefaultFlagsFromEnv(fs, inherited,
 			env(map[string]string{"CCLUSTER_CATALOG_REVISION": "v1.2.3"})); err != nil {
 			t.Fatal(err)
 		}
@@ -144,7 +146,7 @@ func TestDefaultFlagsFromEnv(t *testing.T) {
 
 	t.Run("unset and empty keep the default", func(t *testing.T) {
 		fs, revision, _, _, _ := newFlags()
-		if err := defaultFlagsFromEnv(fs, inherited,
+		if err := manager.DefaultFlagsFromEnv(fs, inherited,
 			env(map[string]string{"CCLUSTER_CATALOG_REVISION": ""})); err != nil {
 			t.Fatal(err)
 		}
@@ -155,7 +157,7 @@ func TestDefaultFlagsFromEnv(t *testing.T) {
 
 	t.Run("inherited flags have no variable", func(t *testing.T) {
 		fs, _, _, _, kubeconfig := newFlags()
-		if err := defaultFlagsFromEnv(fs, inherited,
+		if err := manager.DefaultFlagsFromEnv(fs, inherited,
 			env(map[string]string{"CCLUSTER_KUBECONFIG": "/tmp/config"})); err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +168,7 @@ func TestDefaultFlagsFromEnv(t *testing.T) {
 
 	t.Run("invalid value names the variable and the value", func(t *testing.T) {
 		fs, _, _, _, _ := newFlags()
-		err := defaultFlagsFromEnv(fs, inherited,
+		err := manager.DefaultFlagsFromEnv(fs, inherited,
 			env(map[string]string{"CCLUSTER_COMPONENTSET_MAX_CONCURRENT_RECONCILES": "many"}))
 		if err == nil || !strings.Contains(err.Error(), "CCLUSTER_COMPONENTSET_MAX_CONCURRENT_RECONCILES") ||
 			!strings.Contains(err.Error(), `"many"`) {

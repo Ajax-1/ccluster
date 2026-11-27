@@ -220,6 +220,11 @@ helm install ccluster-ip oci://ghcr.io/nvidia/charts/ccluster-ip --version X.Y.Z
   -n ccluster-ip-system --create-namespace
 ```
 
+The operator re-runs every `cluster_base` check periodically: every `30s` while any
+component fails (`CCLUSTER_RECHECK_WHILE_FAILING`) and every `1m` once all pass
+(`CCLUSTER_RECHECK_WHEN_VERIFIED`). Override either through `manager.envOverrides`, as
+on the control plane.
+
 Then register the cluster with the control plane using the command line below.
 
 ## Command line

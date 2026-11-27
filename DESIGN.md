@@ -524,8 +524,9 @@ yet, not misconfigured.
 
 Verifiers read state the operator does not write, and the kinds they will read are
 installed by the very components being verified — controller-runtime never starts a
-controller whose watch source cannot sync — so re-verification is periodic: one minute
-while anything fails, five once everything passes. That is one of the two deliberate
+controller whose watch source cannot sync — so re-verification is periodic: 30 seconds
+while anything fails (`--recheck-while-failing`), one minute once everything passes
+(`--recheck-when-verified`). That is one of the two deliberate
 exceptions to the "no polling" rule in §7; the other is the control-plane operator's resync
 of this singleton (§3). Updates to the singleton trigger a pass only when its generation
 changes, so the operator's own status writes do not rerun every Verifier. Services are the

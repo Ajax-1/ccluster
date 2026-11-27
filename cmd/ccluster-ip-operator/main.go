@@ -11,8 +11,10 @@ SPDX-License-Identifier: Apache-2.0
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	coordinationv1 "k8s.io/api/coordination/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -32,6 +34,14 @@ import (
 
 var scheme = runtime.NewScheme()
 
+// Re-verification intervals registered on flag.CommandLine in main and read in
+// setupControllers. manager.Run owns flag.Parse, and calls ValidateFlags and
+// SetupControllers only after it.
+var (
+	recheckWhileFailing time.Duration
+	recheckWhenVerified time.Duration
+)
+
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(cclusternvidiacomv1alpha1.AddToScheme(scheme))
@@ -44,10 +54,26 @@ func init() {
 }
 
 func main() {
+	inherited := map[string]bool{}
+	flag.VisitAll(func(f *flag.Flag) { inherited[f.Name] = true })
+
+	flag.DurationVar(&recheckWhileFailing, "recheck-while-failing", ip.DefaultRecheckWhileFailing,
+		"How often every cluster_base Verifier runs again while any component fails or "+
+			"two LoadBalancers conflict. Must be positive.")
+	flag.DurationVar(&recheckWhenVerified, "recheck-when-verified", ip.DefaultRecheckWhenVerified,
+		"How often every cluster_base Verifier runs again once all components pass and "+
+			"no LoadBalancers conflict. Must be positive.")
+
+	if err := manager.DefaultFlagsFromEnv(flag.CommandLine, inherited, os.Getenv); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+
 	err := manager.Run(manager.Options{
 		Name:             "ccluster-ip-operator",
 		LeaderElectionID: "ip.ccluster.nvidia.com",
 		Scheme:           scheme,
+		ValidateFlags:    validateFlags,
 		// Leases, which the argo_rollouts and cert_manager Verifiers list by name. Caching
 		// them would watch every node's heartbeat Lease and every controller's leader Lease.
 		UncachedObjects:  []client.Object{&coordinationv1.Lease{}},
@@ -59,12 +85,24 @@ func main() {
 	}
 }
 
+func validateFlags() error {
+	if recheckWhileFailing <= 0 {
+		return fmt.Errorf("--recheck-while-failing must be positive, got %s", recheckWhileFailing)
+	}
+	if recheckWhenVerified <= 0 {
+		return fmt.Errorf("--recheck-when-verified must be positive, got %s", recheckWhenVerified)
+	}
+	return nil
+}
+
 // setupControllers registers every controller owned by the infra-plane operator.
 func setupControllers(mgr ctrl.Manager) error {
 	if err := (&ip.CCLClusterConfigReconciler{
-		Client:    mgr.GetClient(),
-		Scheme:    mgr.GetScheme(),
-		Verifiers: verifierregistry.Get(),
+		Client:              mgr.GetClient(),
+		Scheme:              mgr.GetScheme(),
+		Verifiers:           verifierregistry.Get(),
+		RecheckWhileFailing: recheckWhileFailing,
+		RecheckWhenVerified: recheckWhenVerified,
 	}).SetupWithManager(mgr); err != nil {
 		return fmt.Errorf("unable to create controller CCLClusterConfig: %w", err)
 	}
