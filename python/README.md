@@ -96,7 +96,7 @@ plane = client.apply_infraplane(
 client.delete_infraplane(name="edge-1")
 ```
 
-`server`, `bearer_token` and `ca_cert` are all optional. With none given,
+`server`, `bearer_token`, `ca_cert` and `server_name` are all optional. With none given,
 `apply_infraplane` registers the cluster the operator itself runs in, credential-free —
 Argo CD's special-cased in-cluster address, no ServiceAccount or token needed:
 
@@ -232,7 +232,8 @@ the infra plane. On the infra plane it then creates the ServiceAccount `kube-sys
 to `cluster-admin` (Argo CD installs CRDs and other cluster-scoped objects there, so it needs
 the same rights `argocd cluster add` grants), and reads the long-lived token the token
 controller writes into the Secret `kube-system/ccluster-manager-token`. On the control plane
-it calls `apply_infraplane` with that token and the cluster CA. The control-plane operator uses the same token to write the plane's domain,
+it calls `apply_infraplane` with that token, the cluster CA and the context's
+`tls-server-name`, if set. The control-plane operator uses the same token to write the plane's domain,
 `edge-1.tenant-a.<base domain>`, to the infra plane's `CCLClusterConfig`. Anyone who can
 read `<name>-credentials` there is cluster-admin on the infra plane, so keep read access to
 that namespace's Secrets tight. Running it again reuses the

@@ -58,6 +58,9 @@ class TLSClientConfig(BaseModel):
     insecure: bool = False
     ca_data: str | None = Field(default=None, alias="caData")
     """The API server's CA certificate, PEM, base64-encoded."""
+    server_name: str | None = Field(default=None, alias="serverName")
+    """The name the API server's certificate is checked against, when it differs from
+    the host in the server URL (kubeconfig's tls-server-name)."""
 
 
 class ClusterConfig(BaseModel):
@@ -191,6 +194,7 @@ class CCLClient:
         server: str | None = None,
         bearer_token: str | None = None,
         ca_cert: str | bytes | None = None,
+        server_name: str | None = None,
     ) -> CCLInfraPlane:
         """Create or update the CCLInfraPlane called name, for the cluster at server.
 
@@ -200,14 +204,16 @@ class CCLClient:
         Server-side applies the CCLInfraPlane, then the Secret named "<name>-credentials"
         it points at, in Argo CD's cluster-secret shape. The plane goes first so that a
         name the API server rejects fails the call before the credentials are written.
-        ca_cert is the API server's CA certificate in PEM. The call
+        ca_cert is the API server's CA certificate in PEM, and server_name is the name to
+        check the API server's certificate against when server reaches it by an address
+        the certificate does not name (kubeconfig's tls-server-name). The call
         returns as soon as both objects are applied; it does not wait for the operator to
         report Available.
 
-        server, bearer_token and ca_cert are all optional. With none given, this
-        registers the cluster the operator itself runs in: server defaults to Argo CD's
-        special-cased in-cluster address, and bearer_token/ca_cert stay unset, which Argo
-        CD accepts for that address by connecting with its own ServiceAccount instead.
+        server, bearer_token, ca_cert and server_name are all optional. With none given,
+        this registers the cluster the operator itself runs in: server defaults to Argo
+        CD's special-cased in-cluster address, and bearer_token/ca_cert stay unset, which
+        Argo CD accepts for that address by connecting with its own ServiceAccount instead.
 
         The namespace must already exist; call ensure_namespace first for the first plane
         of a namespace.
@@ -222,6 +228,7 @@ class CCLClient:
             bearer_token=bearer_token,
             tls_client_config=TLSClientConfig(
                 ca_data=base64.b64encode(ca_cert).decode() if ca_cert else None,
+                server_name=server_name or None,
             ),
         )
         secret = k8s.V1Secret(

@@ -275,6 +275,37 @@ def test_apply_infraplane_accepts_pem_bytes(fake):
     assert config["tlsClientConfig"]["caData"] == base64.b64encode(CA.encode()).decode()
 
 
+def test_apply_infraplane_writes_server_name(fake):
+    c, dyn = make_client(fake)
+
+    c.apply_infraplane(
+        name="edge-1",
+        server="https://10.0.0.5:6443",
+        bearer_token="tok",
+        ca_cert=CA,
+        server_name="kubernetes.default.svc",
+    )
+
+    config = json.loads(dyn.applied[1][2]["stringData"]["config"])
+    assert config == {
+        "bearerToken": "tok",
+        "tlsClientConfig": {
+            "insecure": False,
+            "caData": base64.b64encode(CA.encode()).decode(),
+            "serverName": "kubernetes.default.svc",
+        },
+    }
+
+
+def test_apply_infraplane_omits_empty_server_name(fake):
+    c, dyn = make_client(fake)
+
+    c.apply_infraplane(name="edge-1", server="https://10.0.0.5:6443", server_name="")
+
+    config = json.loads(dyn.applied[1][2]["stringData"]["config"])
+    assert config == {"tlsClientConfig": {"insecure": False}}
+
+
 def test_apply_infraplane_writes_no_secret_when_the_plane_is_rejected(fake):
     # The API server refuses a name that is not a DNS label, which the plane's domain is
     # derived from. Credentials for a plane that does not exist must not be written.

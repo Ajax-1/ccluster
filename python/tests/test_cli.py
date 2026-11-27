@@ -165,10 +165,16 @@ class FakeCCLClient:
 
 
 def new_client_from_config(context):
-    """Fakes kubeconfig loading: only the contexts cp and ip exist."""
-    if context not in ("cp", "ip"):
+    """Fakes kubeconfig loading: only the contexts cp, ip and ip-sni exist."""
+    if context not in ("cp", "ip", "ip-sni"):
         raise ConfigException(f"Expected object with name {context}")
-    return SimpleNamespace(context=context, configuration=SimpleNamespace(host=KUBECONFIG_SERVER))
+    tls_server_name = "kubernetes.default.svc" if context == "ip-sni" else None
+    return SimpleNamespace(
+        context=context,
+        configuration=SimpleNamespace(
+            host=KUBECONFIG_SERVER, tls_server_name=tls_server_name
+        ),
+    )
 
 
 class FakeDynamicClient:
@@ -308,8 +314,16 @@ def test_register_creates_admin_token_and_infraplane(infra):
     assert client.checked == "edge-1"
     assert client.applied == {
         "name": "edge-1", "server": KUBECONFIG_SERVER,
-        "bearer_token": TOKEN, "ca_cert": CA,
+        "bearer_token": TOKEN, "ca_cert": CA, "server_name": None,
     }
+
+
+def test_register_keeps_the_tls_server_name(infra):
+    result = invoke(
+        "register", "edge-1", "--namespace", "tenant-a", "--infra-plane", "ip-sni",
+    )
+    assert result.exit_code == 0, result.output
+    assert FakeCCLClient.instances[0].applied["server_name"] == "kubernetes.default.svc"
 
 
 def test_register_short_options_and_server_override(infra):
