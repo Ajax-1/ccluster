@@ -36,20 +36,20 @@ import (
 	verifierregistry "github.com/NVIDIA/ccluster/internal/registry/verifier_registry"
 )
 
-// Re-verification intervals. Verifiers read state this operator does not write, so
-// there is no event of its own to wait for; a periodic pass is what notices a component
-// arriving or breaking. It is the one place in ccluster that polls.
+// Default re-verification intervals. Verifiers read state this operator does not write,
+// so there is no event of its own to wait for; a periodic pass is what notices a
+// component arriving or breaking. It is the one place in ccluster that polls.
 const (
-	// recheckWhileFailing is the interval while any component fails: the cluster is
-	// being set up and the operator is what tells the user how far along it is.
-	recheckWhileFailing = time.Minute
-	// recheckWhenVerified is the interval once everything passes.
-	recheckWhenVerified = 5 * time.Minute
+	// DefaultRecheckWhileFailing is the default interval while any component fails: the
+	// cluster is being set up and the operator is what tells the user how far along it is.
+	DefaultRecheckWhileFailing = 30 * time.Second
+	// DefaultRecheckWhenVerified is the default interval once everything passes.
+	DefaultRecheckWhenVerified = time.Minute
 )
 
 // verifyTimeout bounds each Verifier call, so one check that hangs cannot hold up the
-// pass and with it the status of every other component. It is shorter than
-// recheckWhileFailing, so a pass always finishes before the next is due.
+// pass and with it the status of every other component. RequeueAfter is scheduled only
+// once Reconcile returns, so a pass always finishes before the next interval starts.
 const verifyTimeout = 30 * time.Second
 
 // verifyGrace is how long past its deadline the controller still waits for a Verifier
@@ -67,6 +67,14 @@ type CCLClusterConfigReconciler struct {
 	// verifierregistry.Get(). Injectable so tests can drive the controller with a
 	// registry of their own.
 	Verifiers *verifierregistry.Registry
+
+	// RecheckWhileFailing is how soon Reconcile runs again while any component fails or
+	// two LoadBalancers conflict. Defaults to DefaultRecheckWhileFailing when zero.
+	RecheckWhileFailing time.Duration
+
+	// RecheckWhenVerified is how soon Reconcile runs again once every component passes
+	// and no LoadBalancers conflict. Defaults to DefaultRecheckWhenVerified when zero.
+	RecheckWhenVerified time.Duration
 
 	// running holds the charts whose Verifier is being called, including one verify
 	// abandoned at its deadline, so a later pass does not call it again meanwhile.
@@ -135,9 +143,23 @@ func (r *CCLClusterConfigReconciler) Reconcile(ctx context.Context, req ctrl.Req
 	}
 
 	if len(failing) > 0 || len(conflicts) > 0 {
-		return ctrl.Result{RequeueAfter: recheckWhileFailing}, nil
+		return ctrl.Result{RequeueAfter: r.failingInterval()}, nil
 	}
-	return ctrl.Result{RequeueAfter: recheckWhenVerified}, nil
+	return ctrl.Result{RequeueAfter: r.verifiedInterval()}, nil
+}
+
+func (r *CCLClusterConfigReconciler) failingInterval() time.Duration {
+	if r.RecheckWhileFailing > 0 {
+		return r.RecheckWhileFailing
+	}
+	return DefaultRecheckWhileFailing
+}
+
+func (r *CCLClusterConfigReconciler) verifiedInterval() time.Duration {
+	if r.RecheckWhenVerified > 0 {
+		return r.RecheckWhenVerified
+	}
+	return DefaultRecheckWhenVerified
 }
 
 // failure is a cluster_base chart whose Verifier did not pass, and why.

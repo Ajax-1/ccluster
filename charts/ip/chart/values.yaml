@@ -29,8 +29,33 @@ manager:
     tag: ""
     pullPolicy: IfNotPresent
 
-  ## Arguments
+  ## Configuration
   ##
+  ## Every setting of the operator's own is an environment variable named after its
+  ## flag: --recheck-while-failing reads CCLUSTER_RECHECK_WHILE_FAILING. Set them in
+  ## envOverrides, a map of variable name to value, so one --set changes one setting and
+  ## keeps the others:
+  ##   --set manager.envOverrides.CCLUSTER_RECHECK_WHILE_FAILING=15s
+  ## A flag added to args takes precedence over its variable. `ccluster-ip-operator
+  ## --help` lists every flag and its variable.
+  ##
+  ## Verifiers read live cluster state that the operator does not watch, so
+  ## re-verification is periodic:
+  ## - CCLUSTER_RECHECK_WHILE_FAILING (default 30s) is how often the operator re-runs
+  ##   every cluster_base Verifier while any component fails or two LoadBalancers
+  ##   conflict.
+  ## - CCLUSTER_RECHECK_WHEN_VERIFIED (default 1m) is how often it re-runs them once
+  ##   everything passes. Both must be positive Go durations, such as 30s or 2m.
+  envOverrides:
+    CCLUSTER_RECHECK_WHILE_FAILING: 30s
+    CCLUSTER_RECHECK_WHEN_VERIFIED: 1m
+
+  ## Full EnvVar entries, rendered before envOverrides, for variables that need more
+  ## than a value, such as one read from a Secret.
+  env: []
+
+  ## Arguments. Only the operator-agnostic flags, which have no variable. Setting args
+  ## replaces this whole list.
   args:
     - --leader-elect
 

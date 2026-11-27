@@ -7,7 +7,6 @@ SPDX-License-Identifier: Apache-2.0
 package main
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -75,13 +74,6 @@ var dnsEnabled bool
 // "<name>.<namespace>.<baseDomain>". Set by a required flag, for the same reason as
 // argoCDNamespace; validateBaseDomain rejects an invalid value before the manager starts.
 var baseDomain string
-
-// envPrefix starts the environment variable each of this operator's own flags defaults
-// to: --catalog-revision reads CCLUSTER_CATALOG_REVISION. The cp chart sets them from
-// manager.envOverrides, a map, so an install changes one setting with one --set, where
-// manager.args, a list, can only be replaced whole. The operator-agnostic flags of
-// internal/manager, --leader-elect among them, stay flags only.
-const envPrefix = "CCLUSTER_"
 
 // maxBaseDomainLength leaves room in a 253-character domain for the "<name>.<namespace>."
 // in front of the base domain, each of them a DNS label of at most 63 characters.
@@ -160,7 +152,7 @@ func main() {
 		"How many CCLComponentSets are reconciled at once, by the rollout controller and by "+
 			"the health controller each. CCLInfraPlanes are always reconciled one at a time.")
 
-	if err := defaultFlagsFromEnv(flag.CommandLine, inherited, os.Getenv); err != nil {
+	if err := manager.DefaultFlagsFromEnv(flag.CommandLine, inherited, os.Getenv); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -263,37 +255,12 @@ func validateFlags() error {
 	return nil
 }
 
-// flagEnvVar returns the environment variable the operator's flag name defaults to.
-func flagEnvVar(name string) string {
-	return envPrefix + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
-}
-
-// defaultFlagsFromEnv sets every flag of fs not in inherited from its environment
-// variable, when that is set and not empty, and names the variable in the flag's help.
-// It runs before flag.Parse, so a flag given on the command line still takes precedence.
-func defaultFlagsFromEnv(fs *flag.FlagSet, inherited map[string]bool, getenv func(string) string) error {
-	var errs []error
-	fs.VisitAll(func(f *flag.Flag) {
-		if inherited[f.Name] {
-			return
-		}
-		env := flagEnvVar(f.Name)
-		f.Usage += " Environment: $" + env + "."
-		if value := getenv(env); value != "" {
-			if err := fs.Set(f.Name, value); err != nil {
-				errs = append(errs, fmt.Errorf("invalid value %q for $%s: %w", value, env, err))
-			}
-		}
-	})
-	return errors.Join(errs...)
-}
-
 // validateBaseDomain checks the --base-domain value: a lowercase DNS name, with or without
 // dots, short enough that "<name>.<namespace>.<value>" always is one too.
 func validateBaseDomain(value string) error {
 	if value == "" {
 		return fmt.Errorf("--base-domain or $%s is required: every CCLInfraPlane's domain is "+
-			"derived under it, as <name>.<namespace>.<base-domain>", flagEnvVar("base-domain"))
+			"derived under it, as <name>.<namespace>.<base-domain>", manager.FlagEnvVar("base-domain"))
 	}
 	for label := range strings.SplitSeq(value, ".") {
 		if errs := validation.IsDNS1123Label(label); len(errs) > 0 {

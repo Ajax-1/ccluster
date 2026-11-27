@@ -108,7 +108,7 @@ var _ = Describe("CCLClusterConfig Controller", func() {
 	It("reports Verified=False naming every failing chart, and rechecks soon", func() {
 		result, err := reconciler.Reconcile(ctx, request)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(recheckWhileFailing))
+		Expect(result.RequeueAfter).To(Equal(DefaultRecheckWhileFailing))
 
 		condition := verified()
 		Expect(condition).NotTo(BeNil())
@@ -146,7 +146,7 @@ var _ = Describe("CCLClusterConfig Controller", func() {
 		b.ready.Store(true)
 		result, err := reconciler.Reconcile(ctx, request)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(recheckWhenVerified))
+		Expect(result.RequeueAfter).To(Equal(DefaultRecheckWhenVerified))
 
 		condition = verified()
 		Expect(condition.Status).To(Equal(metav1.ConditionTrue))
@@ -166,6 +166,21 @@ var _ = Describe("CCLClusterConfig Controller", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(verified().Status).To(Equal(metav1.ConditionFalse))
 		Expect(verified().Message).To(ContainSubstring(chartB))
+	})
+
+	It("uses configured re-verification intervals when set", func() {
+		reconciler.RecheckWhileFailing = 12 * time.Second
+		reconciler.RecheckWhenVerified = 45 * time.Second
+
+		result, err := reconciler.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(12 * time.Second))
+
+		a.ready.Store(true)
+		b.ready.Store(true)
+		result, err = reconciler.Reconcile(ctx, request)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.RequeueAfter).To(Equal(45 * time.Second))
 	})
 
 	It("re-verifies against a changed spec and records the new generation and domain", func() {
@@ -449,7 +464,7 @@ var _ = Describe("CCLClusterConfig Controller's LoadBalancers", func() {
 			corev1.LoadBalancerIngress{IP: "192.0.2.21"})
 		result, err := reconciler.Reconcile(ctx, request)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(result.RequeueAfter).To(Equal(recheckWhileFailing))
+		Expect(result.RequeueAfter).To(Equal(DefaultRecheckWhileFailing))
 
 		Expect(status().LoadBalancers).To(Equal([]cclusternvidiacomv1alpha1.LoadBalancerStatus{
 			{Name: "ssh", IP: sshIP},

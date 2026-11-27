@@ -12,8 +12,10 @@ package manager
 
 import (
 	"crypto/tls"
+	"errors"
 	"flag"
 	"fmt"
+	"strings"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -224,4 +226,36 @@ func Run(opts Options) error {
 		return fmt.Errorf("problem running manager: %w", err)
 	}
 	return nil
+}
+
+// EnvPrefix starts the environment variable each operator's own flags default to:
+// --catalog-revision reads CCLUSTER_CATALOG_REVISION. The operator charts set them from
+// manager.envOverrides, a map, so an install changes one setting with one --set, where
+// manager.args, a list, can only be replaced whole. The operator-agnostic flags of this
+// package, --leader-elect among them, stay flags only.
+const EnvPrefix = "CCLUSTER_"
+
+// FlagEnvVar returns the environment variable an operator flag named name defaults to.
+func FlagEnvVar(name string) string {
+	return EnvPrefix + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+}
+
+// DefaultFlagsFromEnv sets every flag of fs not in inherited from its environment
+// variable, when that is set and not empty, and names the variable in the flag's help.
+// It runs before flag.Parse, so a flag given on the command line still takes precedence.
+func DefaultFlagsFromEnv(fs *flag.FlagSet, inherited map[string]bool, getenv func(string) string) error {
+	var errs []error
+	fs.VisitAll(func(f *flag.Flag) {
+		if inherited[f.Name] {
+			return
+		}
+		env := FlagEnvVar(f.Name)
+		f.Usage += " Environment: $" + env + "."
+		if value := getenv(env); value != "" {
+			if err := fs.Set(f.Name, value); err != nil {
+				errs = append(errs, fmt.Errorf("invalid value %q for $%s: %w", value, env, err))
+			}
+		}
+	})
+	return errors.Join(errs...)
 }
