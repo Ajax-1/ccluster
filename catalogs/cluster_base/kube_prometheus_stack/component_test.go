@@ -7,6 +7,7 @@ package kubeprometheusstack
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/yaml"
 
 	cclusternvidiacomv1alpha1 "github.com/NVIDIA/ccluster/api/ccluster/v1alpha1"
 )
@@ -92,5 +94,34 @@ func TestVerify(t *testing.T) {
 				t.Fatalf("want %q, got %v", tt.want, err)
 			}
 		})
+	}
+}
+
+// TestValuesAlertmanagerConfig checks that values.yaml keeps Alertmanager enabled and
+// leaves alertmanager.config unset so upstream kube-prometheus-stack's default route,
+// Watchdog sub-route and receivers stay aligned across chart upgrades.
+func TestValuesAlertmanagerConfig(t *testing.T) {
+	raw, err := os.ReadFile("values.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var values struct {
+		KubePrometheusStack struct {
+			Alertmanager struct {
+				Enabled *bool          `json:"enabled"`
+				Config  map[string]any `json:"config"`
+			} `json:"alertmanager"`
+		} `json:"kube-prometheus-stack"`
+	}
+	if err := yaml.Unmarshal(raw, &values); err != nil {
+		t.Fatal(err)
+	}
+
+	am := values.KubePrometheusStack.Alertmanager
+	if am.Enabled != nil && !*am.Enabled {
+		t.Error("alertmanager.enabled = false, want default (true)")
+	}
+	if am.Config != nil {
+		t.Errorf("alertmanager.config = %v, want nil (upstream defaults)", am.Config)
 	}
 }
