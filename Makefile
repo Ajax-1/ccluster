@@ -183,10 +183,11 @@ setup-test-e2e: check-kind-host ## Set up the two Kind clusters for e2e tests if
 # in test/e2e/e2e_test.go upgrades the release to add Argo CD and runs the rest. So the
 # full tier is a strict superset of the quick one.
 E2E_FULL ?= false
-# go test kills the binary after 10m by default. The quick tier fits; the full tier does
-# not once the Argo CD and catalog images are pulled cold, as they are in CI, and the
-# panic that results looks like a hang in the last spec rather than a timeout.
-E2E_TIMEOUT ?= $(if $(filter true,$(E2E_FULL)),50m,20m)
+# go test kills the binary after 10m by default. Neither tier fits once the catalog
+# images are pulled cold, as they are in CI: the quick tier installs cluster_base three
+# times and takes about 20m there, the full tier adds Argo CD. The panic that results
+# looks like a hang in the last spec rather than a timeout.
+E2E_TIMEOUT ?= $(if $(filter true,$(E2E_FULL)),50m,30m)
 
 .PHONY: test-e2e
 test-e2e: setup-test-e2e manifests generate fmt vet ## Run the quick e2e tests (no Argo CD). Set E2E_FULL=true, or use test-e2e-full, to run everything.
