@@ -1233,9 +1233,11 @@ runs one worker (§3).
   are still registered with `alwaysVerified` in `verifierregistry.Get()`. The checks that
   exist look for what a component provides: a CRD, a Service with a ready endpoint, an
   admission webhook with an injected CA bundle and a ready Service, an `Available`
-  APIService, a controller Lease renewed lately, or a ClusterIssuer that reports Ready.
-  All but the CRD and the issuer also show that the component's pods run; issuer
-  readiness is stored status and does not. None checks that a CRD is Established.
+  APIService, a controller Lease renewed lately, a ClusterIssuer that reports Ready, or a
+  KAI Config and SchedulingShards that report Available. All but the CRD, the issuer and
+  KAI also show that the component's pods run; issuer readiness and KAI availability are
+  stored status written by another operator, so they keep reporting what it last saw if
+  it stops. None checks that a CRD is Established.
 - **Per-component verification results.** The `CCLClusterConfig` status reaches the
   `CCLInfraPlane` (§3), but per-component results are not broken out of the `Verified`
   condition's message yet.
