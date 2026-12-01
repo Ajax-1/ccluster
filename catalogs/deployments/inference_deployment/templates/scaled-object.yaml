@@ -46,13 +46,17 @@ spec:
       # The envoy-stats PodMonitor copies deployment_id from the pod annotation.
       # scaleTargetRef selects the Rollout to scale but does not scope this query to its
       # pods.
+      # Two jobs scrape each sidecar: this chart's ServiceMonitor and the cluster's
+      # envoy-stats PodMonitor. max by (pod) counts each pod once, whichever of them runs.
       query: >-
         sum(
-          envoy_http_downstream_rq_active{
-            namespace="{{ .Release.Namespace }}",
-            deployment_id="{{ .Values.deploymentId }}",
-            http_conn_manager_prefix="inbound_0.0.0.0_{{ .Values.containerPort | int }}"
-          }
+          max by (pod) (
+            envoy_http_downstream_rq_active{
+              namespace="{{ .Release.Namespace }}",
+              deployment_id="{{ .Values.deploymentId }}",
+              http_conn_manager_prefix="inbound_0.0.0.0_{{ .Values.containerPort | int }}"
+            }
+          )
         ) or on() vector(0)
   # Handle 0→1 scaling. When scaled to zero, there is no envoy sidecar to report metrics,
   # so we fall back to the nginx ingress controller request rate. Any non-zero RPS over the
