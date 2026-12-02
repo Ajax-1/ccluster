@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -280,6 +281,25 @@ func uninstallClusterBase(c utils.Cluster) {
 	uninstallClusterBaseChart(c, "kai-scheduler", "kai-scheduler")
 	_, _ = utils.Run(c.Kubectl(append([]string{"delete", "crd", "--ignore-not-found", "--wait"},
 		argoRolloutsCRDs...)...))
+}
+
+// deleteArgoCDLeftoverCRDs deletes from c the CRDs of argo_rollouts and keda, which
+// Argo CD leaves on the cluster when it deletes their Applications. The IP operator
+// spec expects both components to fail on a bare cluster, and Ginkgo may run it after
+// the specs that roll them out. keda's CRDs are found by group, so a chart upgrade
+// that adds one is still deleted.
+func deleteArgoCDLeftoverCRDs(c utils.Cluster) {
+	out, err := utils.Run(c.Kubectl("get", "crd", "-o", "jsonpath={.items[*].metadata.name}"))
+	Expect(err).NotTo(HaveOccurred())
+	crds := slices.Clone(argoRolloutsCRDs)
+	for _, name := range strings.Fields(out) {
+		if strings.HasSuffix(name, ".keda.sh") {
+			crds = append(crds, name)
+		}
+	}
+	_, err = utils.Run(c.Kubectl(append([]string{"delete", "crd", "--ignore-not-found", "--wait"},
+		crds...)...))
+	Expect(err).NotTo(HaveOccurred())
 }
 
 // expectBaseComponentsFailing asserts that a Verified message names argo_rollouts,

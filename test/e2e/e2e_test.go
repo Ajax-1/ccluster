@@ -1292,6 +1292,7 @@ type: kubernetes.io/service-account-token
 
 					By("registering the " + t.name + " plane")
 					t.register(planeName)
+					DeferCleanup(deleteArgoCDLeftoverCRDs, t.cluster)
 					var err error
 
 					Eventually(func(g Gomega) {
@@ -1411,6 +1412,7 @@ type: kubernetes.io/service-account-token
 
 					By("registering the " + t.name + " plane")
 					t.register(planeName)
+					DeferCleanup(deleteArgoCDLeftoverCRDs, t.cluster)
 					var err error
 
 					Eventually(func(g Gomega) {
@@ -1516,6 +1518,7 @@ type: kubernetes.io/service-account-token
 
 					By("registering the " + t.name + " plane")
 					t.register(planeName)
+					DeferCleanup(deleteArgoCDLeftoverCRDs, t.cluster)
 					var err error
 
 					Eventually(func(g Gomega) {
