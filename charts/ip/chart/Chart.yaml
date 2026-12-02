@@ -4,8 +4,8 @@
 # components; the chart is the whole plane.
 #
 # Everything under templates/ is REGENERATED from `kustomize build config/ip` by
-# `make helm-generate`. This file and values.yaml are not — the helm/v2-alpha
-# plugin preserves both.
+# `make helm-generate`. This file, values.yaml and values.schema.json are not —
+# the helm/v2-alpha plugin preserves them.
 #
 # No dependencies: Argo CD is hub-and-spoke and lives in the control-plane cluster
 # only. Infra-plane clusters are registered there as remote destinations. The chart

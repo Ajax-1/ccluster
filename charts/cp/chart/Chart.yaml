@@ -4,9 +4,10 @@
 # components; the chart is the whole plane.
 #
 # Everything under templates/ is REGENERATED from `kustomize build config/cp` by
-# `make helm-generate`. This file and values.yaml are not — the helm/v2-alpha
-# plugin preserves both — so they are the only place to hand-edit, and the only
-# place the Argo CD dependency below can safely live.
+# `make helm-generate`. This file, values.yaml and values.schema.json are not —
+# the helm/v2-alpha plugin preserves them — so they are the only files to
+# hand-edit, and this file is the only place the Argo CD dependency below can
+# safely live.
 apiVersion: v2
 name: ccluster-cp
 description: ccluster control plane - the cp operator and its cluster dependencies

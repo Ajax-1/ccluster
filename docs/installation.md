@@ -117,7 +117,9 @@ section maps them to chart values. Put those values under `external-dns:`, and a
 by name must trust this one. [Development: DNS and external-dns](development.md#dns-and-external-dns)
 has a Route53 example with IRSA and its IAM policy. The chart already sets `sources`,
 `namespaced` and `txtOwnerId`, so that external-dns publishes only the operator's
-DNSEndpoints and deletes only records it created.
+DNSEndpoints and deletes only records it created. Give `extraArgs` as a map, although
+the upstream chart also accepts a list: the chart already sets `txt-wildcard-replacement`
+in it, and its schema rejects a list, which would drop that flag.
 
 **New install.** Add the values file to the `helm install` above:
 
