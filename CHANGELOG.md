@@ -7,6 +7,129 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/spec
 Changes merged since the latest release are in [`changelog.d/`](changelog.d/), one file per
 pull request, until a release collects them here.
 
+## [0.1.1] - 2026-12-01
+
+### Added
+- `catalogs/cluster_base/gateway_api` installs the Gateway API v1.6.1 standard-channel CRDs and
+  Gateway API's safe-upgrades ValidatingAdmissionPolicy, through Envoy Gateway's CRD-only
+  `gateway-crds-helm` chart v1.10.0. v1.6.1 is the version istiod 1.32 is built against. It
+  takes no values. `cluster_base.Components()` installs it before `istio`, so istiod serves
+  Gateway API from the start. Where it is installed, it is the only installer of these CRDs:
+  another chart that bundles them, such as Envoy Gateway's `gateway-helm`, must be installed
+  with its CRDs turned off, and a cluster whose CRDs come from elsewhere leaves the component
+  out. Removing the component deletes the CRDs and every Gateway API object in the cluster.
+- `catalogs/cluster_base/external_secrets` installs the External Secrets Operator
+  (upstream chart 2.15.0): its CRDs, controller, webhook and cert-controller, with two
+  controller and two webhook replicas. It creates no SecretStore or ClusterSecretStore.
+  A cluster that already runs ESO leaves the chart out of its component set. The ip
+  operator verifies ESO like every other cluster_base component, whoever installed it:
+  `Verified` stays False until ESO serves `external-secrets.io/v1` and its webhook has a
+  ready endpoint. The ip operator's ClusterRole now reads ValidatingWebhookConfigurations
+  and ExternalSecrets.
+- `catalogs/cluster_base/dynamo_platform` installs the NVIDIA Dynamo platform (upstream
+  chart 1.5.1): the Dynamo operator that serves `dynamo_deployment`'s
+  `DynamoGraphDeployment`, and its NATS event plane, configured as the legacy platform's
+  production clusters run it. NATS keeps a 10Gi JetStream volume on the default
+  StorageClass. Grove (v0.1.0-alpha.13, the chart's bundled subchart) is off; when it is
+  turned on, Argo CD owns the `grove.io` CRDs, so Grove's CRD installer stays off, and
+  Grove's operator creates its own webhook certificate Secret.
+  `cluster_base.Components()` installs it last.
+- `catalogs/cluster_base/cert_manager` takes `cert-manager.config.gatewayAPI.enabled`
+  (`CertManager.Config.GatewayAPI`), which turns on cert-manager's Gateway API support, needed
+  for ACME HTTP-01 through a Gateway. It is off by default. Turn it on only where the Gateway
+  API CRDs are installed: without them the cert-manager controller exits at startup.
+- The ip operator verifies `cert_manager`: `Verified` stays False until every
+  ValidatingWebhookConfiguration registering the webhook `webhook.cert-manager.io` has an
+  injected CA bundle and a Service with a ready endpoint, the CRDs of Certificates,
+  Issuers and ClusterIssuers exist, and a controller holds the Lease
+  `cert-manager-controller` and has renewed it lately. A configuration left behind by an
+  earlier install fails the check, because the API server calls it too. The webhook is
+  found by that entry name and followed to its Service, so cert-manager passes under any
+  release name or namespace.
+- The ip operator verifies `argo_rollouts`: `Verified` stays False until the
+  CustomResourceDefinition `rollouts.argoproj.io`, the kind inference deployments render,
+  exists, and a controller holds the `argo-rollouts-controller-lock` Lease and renewed it
+  within its lease duration plus 30 seconds. CRDs left behind by an uninstall therefore
+  do not pass. Both are found by name, so an Argo Rollouts installed by other means
+  passes too, provided its controller runs leader election. The ip operator's
+  ClusterRole now reads CustomResourceDefinitions, of which it caches only metadata, and
+  lists Leases, which it reads from the API server by name and never caches.
+- The ip operator verifies `kai_scheduler`: `Verified` stays False until the KAI Config
+  `kai-config` exists and names the scheduler `kai-scheduler`, the `schedulerName` the
+  deployments charts default to; an unset name is KAI's default, `kai-scheduler`. The
+  Config and every SchedulingShard must also report `Available` for their current
+  generation, as the KAI operator sets it once the components it deploys, the
+  schedulers among them, are available, and at least one SchedulingShard must exist.
+  The ip operator's ClusterRole now reads KAI Configs and SchedulingShards.
+- The ip operator verifies `keda`: `Verified` stays False until the CustomResourceDefinition
+  `scaledobjects.keda.sh`, the kind inference and dynamo deployments render, exists, an
+  operator holds KEDA's leader-election Lease `operator.keda.sh` and has renewed it
+  lately, and the APIService `v1beta1.external.metrics.k8s.io`, which the HPAs KEDA
+  creates read, is Available.
+- The ip operator verifies `final_stack`: `Verified` stays False until the cert-manager
+  ClusterIssuer `acme-ca`, which the inference and dynamo Ingresses request, reports
+  Ready for its current spec. For the chart's ACME issuer that means cert-manager
+  accepted the issuer and registered its account with Let's Encrypt, so a cluster that
+  cannot reach Let's Encrypt fails. An `acme-ca` issuer of another type passes too. The
+  ip operator's ClusterRole now reads ClusterIssuers.
+- The cp operator honors `proxyUrl` in an infra-plane credentials Secret's `config` when
+  writing and watching `CCLClusterConfig`.
+- Go: `Client.CheckInfraPlane` in `pkg/cclclient` dry-runs the `CCLInfraPlane`
+  `ApplyInfraPlane` writes, so the API server checks it without anything being written.
+
+### Changed
+- **Breaking:** `catalogs/cluster_base/cert_manager` upgrades cert-manager from v1.14.5 to
+  v1.21.3, which supports Kubernetes 1.33 to 1.36, and installs its CRDs with `crds.enabled`
+  instead of the deprecated `installCRDs`. An existing install moves seven minor versions in
+  one sync, although upstream recommends upgrading one minor version at a time. Upstream
+  changes in between include
+  `Certificate.spec.privateKey.rotationPolicy` defaulting to `Always` (v1.18), and HTTP-01
+  solver Ingresses using `pathType: Exact` (v1.18), which ingress-nginx rejects when its
+  `strict-validate-path-type` option is on; the `ACMEHTTP01IngressPathTypeExact` feature gate
+  turns that off.
+- **Breaking:** deleting `catalogs/cluster_base/cert_manager` leaves its CRDs (`crds.keep`),
+  so Certificates and Issuers survive it.
+- **Breaking:** cert-manager's chart rejects unknown values, so a misspelled key under
+  `cert-manager` fails the Argo CD render, although ccluster's value validation accepts it.
+
+### Fixed
+- `inference_deployment` scaled out at half its `hpa.averageValue`. Two jobs scrape each
+  Envoy sidecar, the chart's ServiceMonitor and the `envoy-stats-monitor` PodMonitor of
+  `cluster_base`'s `kube_prometheus_stack`, and the KEDA scale-up query summed both, so it
+  counted every request in flight twice. The query now takes the maximum per pod before
+  it sums.
+- `dynamo_deployment` health reports a DynamoGraphDeployment whose current spec failed to
+  reconcile as `Degraded`, with the `Ready` condition's reason. A failed reconcile moves the
+  `Ready` condition's `observedGeneration` but not `status.observedGeneration`, so the graph
+  stayed `Progressing` with no reason. The rollout still waits on a `Degraded` graph.
+- The control-plane operator could be OOMKilled at its 128Mi memory limit on a cluster
+  with many Secrets or Argo CD Applications, including ones ccluster does not manage. The
+  cp chart now gives the manager a 128Mi request and a 512Mi limit. Both operators now
+  set the Go runtime's memory limit to 90% of their container's, unless `GOMEMLIMIT` is
+  set, and their caches no longer keep `managedFields`.
+- In the Go CLI, `ccluster register` has the control plane check the `CCLInfraPlane`,
+  its name included, before creating the cluster-admin ServiceAccount, binding and token
+  on the infra-plane cluster, so a refused name leaves nothing behind there (#303).
+- `ccluster register` keeps the infra-plane context's `tls-server-name` in the credentials
+  Secret (`config.tlsClientConfig.serverName`), so Argo CD and the operator check the API
+  server's certificate against the same name kubectl does.
+- `ccluster get componentset` shows component health messages, falling back to sync
+  messages, and components still being removed.
+- Both CLIs check that the saved control plane serves the ccluster API before using it,
+  and report a one-line error when it does not: in the Go CLI `ccluster register`,
+  `unregister`, `list`, `get` and `server`, and in `ccluster-py` `ccluster register` and
+  `unregister`, as `ccluster init` already did. Every command now says the control plane
+  "does not serve the ccluster API"; `init` used to name `CCLInfraPlane`.
+- `ccluster-py` shows a one-line error with the cause when it cannot connect to the
+  Kubernetes API server.
+
+### Security
+- The operator and compute-ssh images and the `ccluster` CLI release tarballs are built
+  with Go 1.27.4, picking up its `net/http` fix for an HTTP/1 server crash.
+- `go.mod` requires `github.com/klauspost/compress` v1.20.5, past the zstd decoder panic in
+  CVE-2026-116591. No binary built from this repository linked the affected code; the
+  upgrade clears dependency scanners that read `go.sum`.
+
 ## [0.1.0] - 2026-11-13
 
 ### Added
@@ -732,6 +855,7 @@ Template for future releases:
 ### Security
 -->
 
+[0.1.1]: https://github.com/NVIDIA/ccluster/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/NVIDIA/ccluster/compare/v0.0.9...v0.1.0
 [0.0.9]: https://github.com/NVIDIA/ccluster/compare/v0.0.8...v0.0.9
 [0.0.8]: https://github.com/NVIDIA/ccluster/compare/v0.0.7...v0.0.8
