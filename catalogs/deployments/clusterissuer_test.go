@@ -29,7 +29,7 @@ func TestIngressClusterIssuer(t *testing.T) {
 	}
 	issuer := issuers[0]
 
-	for _, chart := range []string{"inference_deployment", "dynamo_deployment"} {
+	for _, chart := range []string{inferenceChart, dynamoChart} {
 		t.Run(chart, func(t *testing.T) {
 			ingresses := 0
 			for _, obj := range renderChart(t, helm, chart, filepath.Join(chart, "ci", "default-values.yaml")) {

@@ -29,13 +29,13 @@ func TestNodeAffinity(t *testing.T) {
 		labels string // sets nodeAffinityLabels to pin
 		pinned int    // pod templates that carry the labels
 	}{
-		{name: "inference", chart: "inference_deployment", labels: pin, pinned: 1},
+		{name: "inference", chart: inferenceChart, labels: pin, pinned: 1},
 		{name: "compute", chart: "compute_deployment", labels: pin, pinned: 1},
 		{name: "job", chart: "job_deployment", labels: pin, pinned: 1},
-		{name: "dynamo aggregated", chart: "dynamo_deployment", labels: "workerPool: " + pin, pinned: 1},
+		{name: "dynamo aggregated", chart: dynamoChart, labels: "workerPool: " + pin, pinned: 1},
 		{
 			name:  "dynamo disaggregated",
-			chart: "dynamo_deployment",
+			chart: dynamoChart,
 			values: `
 servingMode: disaggregated
 workerPool: null
