@@ -456,6 +456,8 @@ The operator writes a DNSEndpoint per CCLInfraPlane only with `--dns-enabled`
 
    ```yaml
    # dns-values.yaml
+   # provider, zones and credentials only when using make deploy-cp DNS=true: make always
+   # sets txtOwnerId via --set-string (see step 3).
    external-dns:
      provider:
        name: aws
@@ -467,10 +469,18 @@ The operator writes a DNSEndpoint per CCLInfraPlane only with `--dns-enabled`
    ```
 
 3. Deploy with external-dns and the operator's DNSEndpoints, which `DNS=true` turns on
-   together (`external-dns.enabled=true` and `manager.envOverrides.CCLUSTER_DNS_ENABLED=true`):
+   together (`external-dns.enabled=true` and `manager.envOverrides.CCLUSTER_DNS_ENABLED=true`).
+   With `DNS=true`, `make deploy-cp` always passes
+   `--set-string external-dns.txtOwnerId=$(EXTERNAL_DNS_TXT_OWNER_ID)`, which overrides
+   any `txtOwnerId` in `-f` values files. Default `EXTERNAL_DNS_TXT_OWNER_ID` is
+   `ccluster-cp`, matching existing ownership records when this is the only control plane
+   in those zones. A second control plane sharing the same zones needs a different ID:
 
    ```bash
    make deploy-cp KUBE_CONTEXT_CP=<context> BASE_DOMAIN=planes.example.com DNS=true \
+     HELM_ARGS='-f dns-values.yaml'
+   EXTERNAL_DNS_TXT_OWNER_ID=ccluster-cp-<cluster> \
+     make deploy-cp KUBE_CONTEXT_CP=<context> BASE_DOMAIN=planes.example.com DNS=true \
      HELM_ARGS='-f dns-values.yaml'
    ```
 

@@ -12,5 +12,34 @@
         }
       }
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "external-dns": {
+            "properties": {
+              "enabled": { "const": true }
+            },
+            "required": ["enabled"]
+          }
+        },
+        "required": ["external-dns"]
+      },
+      "then": {
+        "properties": {
+          "external-dns": {
+            "required": ["txtOwnerId"],
+            "properties": {
+              "txtOwnerId": {
+                "$comment": "external-dns with policy sync deletes any record its owner ID owns, so two control planes sharing a zone must not share it: the chart takes no default that they could.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

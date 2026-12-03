@@ -75,6 +75,7 @@ jobs:
         run: |
           helm template ccluster-cp charts/cp/chart -n ccluster-cp-system \
             --set external-dns.enabled=true \
+            --set-string external-dns.txtOwnerId=ccluster-cp-ci \
             --set external-dns.extraArgs.inmemory-zone=planes.example.com > /tmp/cp-dns.yaml
           grep -q -- '- --txt-wildcard-replacement=wildcard$' /tmp/cp-dns.yaml
           grep -q -- '- --inmemory-zone=planes.example.com$' /tmp/cp-dns.yaml
