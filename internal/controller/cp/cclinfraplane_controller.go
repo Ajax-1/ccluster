@@ -13,6 +13,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimeta "k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -205,11 +206,11 @@ func (r *CCLInfraPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 		log.Info("Argo CD AppProject CRD not installed, skipped AppProject",
 			"project", projectName(infraPlane.Namespace))
 	case errors.Is(err, errProjectConflict):
-		// No requeue: only an edit elsewhere can resolve this, and the AppProject
-		// watch picks that up.
+		// An edit to the AppProject can resolve the conflict and its watch brings
+		// the plane back.
 		log.Info("Refused to overwrite AppProject claimed by another namespace",
 			"project", projectName(infraPlane.Namespace), "projectNamespace", r.ArgoCDNamespace)
-		return ctrl.Result{}, r.setUnavailable(ctx, &infraPlane,
+		return r.setUnavailable(ctx, &infraPlane,
 			cclusternvidiacomv1alpha1.CCLInfraPlaneReasonProjectConflict, fmt.Sprintf(
 				"AppProject %q in namespace %q belongs to another namespace",
 				projectName(infraPlane.Namespace), r.ArgoCDNamespace))
@@ -227,11 +228,11 @@ func (r *CCLInfraPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	key := client.ObjectKey{Namespace: infraPlane.Namespace, Name: secretName}
 	if err := r.Get(ctx, key, &source); err != nil {
 		if apierrors.IsNotFound(err) {
-			// No requeue: the Secret watch re-triggers reconciliation once it appears.
+			// The Secret watch re-triggers reconciliation once the Secret appears.
 			// Without credentials there is no cluster to watch.
 			log.Info("Missing credentials Secret", "secret", secretName)
 			r.RemoteWatches.Stop(req.NamespacedName)
-			return ctrl.Result{}, r.setUnavailable(ctx, &infraPlane,
+			return r.setUnavailable(ctx, &infraPlane,
 				cclusternvidiacomv1alpha1.CCLInfraPlaneReasonSecretNotFound, fmt.Sprintf("Secret %q not found", secretName))
 		}
 		return ctrl.Result{}, err
@@ -240,11 +241,11 @@ func (r *CCLInfraPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	op, err = r.mirrorClusterSecret(ctx, &infraPlane, &source)
 	if err != nil {
 		if errors.Is(err, errClusterSecretConflict) {
-			// No requeue: only an edit elsewhere can resolve a name collision, and the
-			// Secret watch picks that up.
+			// An edit to the conflicting Secret can resolve the collision and its watch
+			// brings the plane back.
 			log.Info("Refused to overwrite cluster Secret owned by another CCLInfraPlane",
 				"secret", mirrorName, "secretNamespace", r.ArgoCDNamespace)
-			return ctrl.Result{}, r.setUnavailable(ctx, &infraPlane,
+			return r.setUnavailable(ctx, &infraPlane,
 				cclusternvidiacomv1alpha1.CCLInfraPlaneReasonClusterSecretConflict, fmt.Sprintf(
 					"Secret %q in namespace %q belongs to another CCLInfraPlane",
 					mirrorName, r.ArgoCDNamespace))
@@ -275,12 +276,20 @@ func (r *CCLInfraPlaneReconciler) Reconcile(ctx context.Context, req ctrl.Reques
 	}
 	// A DNS error is written into DNSReady with everything else before it is returned.
 	dnsReady, dnsErr := r.reconcileDNS(ctx, &infraPlane, lastClusterConfig)
-	err = r.patchStatus(ctx, &infraPlane, clusterConfigStatus,
+	statusErr := r.patchStatus(ctx, &infraPlane, clusterConfigStatus, source.ResourceVersion,
 		available, clusterConfigApplied, dnsReady)
+	return infraPlaneStatusResult(ctx, result, statusErr, dnsErr)
+}
+
+func infraPlaneStatusResult(ctx context.Context, result ctrl.Result, statusErr, dnsErr error) (ctrl.Result, error) {
 	if dnsErr != nil {
-		return ctrl.Result{}, errors.Join(dnsErr, err)
+		return ctrl.Result{}, errors.Join(dnsErr, statusErr)
 	}
-	return result, err
+	if apierrors.IsConflict(statusErr) {
+		logf.FromContext(ctx).V(1).Info("Requeued CCLInfraPlane after its status write conflicted")
+		return ctrl.Result{RequeueAfter: statusConflictRetryInterval}, nil
+	}
+	return result, statusErr
 }
 
 // mirrorClusterSecret creates or updates the Argo CD cluster Secret for infraPlane from
@@ -375,8 +384,8 @@ func (r *CCLInfraPlaneReconciler) finalize(
 		return err
 	}
 
-	// Patched rather than updated, and NotFound ignored, for the reasons in patchStatus:
-	// the deletion that brought us here may not have reached the cache yet.
+	// Patch only the finalizer change. The API server may have already deleted the
+	// object while it is still visible in the cache, so ignore NotFound.
 	base := infraPlane.DeepCopy()
 	controllerutil.RemoveFinalizer(infraPlane, finalizerName)
 	return client.IgnoreNotFound(r.Patch(ctx, infraPlane, client.MergeFrom(base)))
@@ -398,7 +407,7 @@ func (r *CCLInfraPlaneReconciler) setUnavailable(
 	ctx context.Context,
 	infraPlane *cclusternvidiacomv1alpha1.CCLInfraPlane,
 	reason, message string,
-) error {
+) (ctrl.Result, error) {
 	conditions := []metav1.Condition{{
 		Type:    cclusternvidiacomv1alpha1.CCLInfraPlaneConditionAvailable,
 		Status:  metav1.ConditionFalse,
@@ -410,12 +419,12 @@ func (r *CCLInfraPlaneReconciler) setUnavailable(
 		Reason:  cclusternvidiacomv1alpha1.CCLInfraPlaneReasonNotAvailable,
 		Message: "the CCLClusterConfig is not checked while Available is False; see Available",
 	}}
+	var dnsErr error
 	if !r.DNSEnabled {
-		dnsReady, dnsErr := r.disableDNS(ctx, infraPlane)
+		var dnsReady metav1.Condition
+		dnsReady, dnsErr = r.disableDNS(ctx, infraPlane)
 		conditions = append(conditions, dnsReady)
-		return errors.Join(dnsErr, r.patchStatus(ctx, infraPlane, nil, conditions...))
-	}
-	if dnsReady := apimeta.FindStatusCondition(infraPlane.Status.Conditions, cclusternvidiacomv1alpha1.CCLInfraPlaneConditionDNSReady); dnsReady != nil {
+	} else if dnsReady := apimeta.FindStatusCondition(infraPlane.Status.Conditions, cclusternvidiacomv1alpha1.CCLInfraPlaneConditionDNSReady); dnsReady != nil {
 		dnsMessage := dnsReady.Message
 		if !strings.HasPrefix(dnsMessage, dnsNotUpdatedMessage) {
 			dnsMessage = dnsNotUpdatedMessage + dnsMessage
@@ -427,23 +436,22 @@ func (r *CCLInfraPlaneReconciler) setUnavailable(
 			Message: dnsMessage,
 		})
 	}
-	return r.patchStatus(ctx, infraPlane, nil, conditions...)
+	statusErr := r.patchStatus(ctx, infraPlane, nil, "", conditions...)
+	return infraPlaneStatusResult(ctx, ctrl.Result{}, statusErr, dnsErr)
 }
 
-// patchStatus sets conditions, each stamped with the current generation, the observed
-// generation, the plane's domain and, unless it is nil, the copy of the infra-plane cluster's
-// CCLClusterConfig status, then writes the status subresource in one patch.
+// patchStatus records the controller's observations, including the source credentials
+// version that produced ClusterConfigApplied. An empty credentials version clears it.
 //
-// This is a merge patch, not an update, because r.Get reads through the informer cache:
-// on a CCLInfraPlane that was just written the cached copy can carry a stale resource
-// version, and an update would fail the optimistic-concurrency check even though the
-// status it computed is correct. A patch carries no such precondition. A NotFound is
-// ignored - the object was deleted while we were reconciling it, and there is no status
-// left to record.
+// The resourceVersion precondition keeps the condition and its credentials version
+// consistent. A diff against a stale cache entry can omit an unchanged condition
+// even though the server stores a different one. On conflict, reconcile again from
+// the latest observation instead of pairing a new credentials version with that condition.
 func (r *CCLInfraPlaneReconciler) patchStatus(
 	ctx context.Context,
 	infraPlane *cclusternvidiacomv1alpha1.CCLInfraPlane,
 	clusterConfig *cclusternvidiacomv1alpha1.CCLClusterConfigStatus,
+	credentialsVersion string,
 	conditions ...metav1.Condition,
 ) error {
 	base := infraPlane.DeepCopy()
@@ -456,9 +464,14 @@ func (r *CCLInfraPlaneReconciler) patchStatus(
 		apimeta.SetStatusCondition(&infraPlane.Status.Conditions, condition)
 	}
 	infraPlane.Status.ObservedGeneration = infraPlane.Generation
+	infraPlane.Status.ObservedCredentialsResourceVersion = credentialsVersion
 	infraPlane.Status.Domain = r.domainOf(infraPlane)
 
-	return client.IgnoreNotFound(r.Status().Patch(ctx, infraPlane, client.MergeFrom(base)))
+	if equality.Semantic.DeepEqual(base.Status, infraPlane.Status) {
+		return nil
+	}
+	return client.IgnoreNotFound(r.Status().Patch(ctx, infraPlane,
+		client.MergeFromWithOptions(base, client.MergeFromWithOptimisticLock{})))
 }
 
 // infraPlanesForSecret maps a Secret to the CCLInfraPlanes that care about it: either a

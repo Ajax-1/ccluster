@@ -365,6 +365,74 @@ func TestRegisterAgainWaitsPastTheOldServersCondition(t *testing.T) {
 	}
 }
 
+func TestRegisterAgainRejectsStaleSuccess(t *testing.T) {
+	setUpInitialized(t)
+	namespace := newNamespaceName()
+	fillTokenSecret(t)
+	ctx := t.Context()
+	client := cclclient.New(namespace, kubeClient, clientset)
+	if err := client.EnsureNamespace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	plane, err := client.ApplyInfraPlane(ctx, cclclient.InfraPlaneOptions{
+		Name: planeName, Server: "https://old-edge:6443",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := kubeClient.CoreV1().Secrets(namespace).
+		Get(ctx, cclclient.CredentialsSecretName(planeName), metav1.GetOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plane.Status.ObservedCredentialsResourceVersion = secret.ResourceVersion
+	apimeta.SetStatusCondition(&plane.Status.Conditions, applied("https://old-edge:6443"))
+	if _, err := clientset.CclusterV1alpha1().CCLInfraPlanes(namespace).
+		UpdateStatus(ctx, plane, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	// Hold the old success in status for every poll of the new registration.
+	clusterConfigTimeout = 100 * time.Millisecond
+	_, err = run(t, "register", planeName, "-n", namespace, "--infra-plane", "ip")
+	for _, want := range []string{
+		"has not reported ClusterConfigApplied for the submitted credentials",
+		"An older control-plane operator or CCLInfraPlane CRD",
+		"another write may have superseded the credentials Secret",
+	} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("register error = %v, want it to contain %q", err, want)
+		}
+	}
+}
+
+func TestRegisterReportsWhyThePlaneIsUnavailable(t *testing.T) {
+	setUpInitialized(t)
+	namespace := newNamespaceName()
+	fillTokenSecret(t)
+	ctx := t.Context()
+	client := cclclient.New(namespace, kubeClient, clientset)
+	if err := client.EnsureNamespace(ctx); err != nil {
+		t.Fatal(err)
+	}
+	plane, err := client.ApplyInfraPlane(ctx, cclclient.InfraPlaneOptions{Name: planeName})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apimeta.SetStatusCondition(&plane.Status.Conditions, metav1.Condition{
+		Type:    cclusternvidiacomv1alpha1.CCLInfraPlaneConditionAvailable,
+		Status:  metav1.ConditionFalse,
+		Reason:  cclusternvidiacomv1alpha1.CCLInfraPlaneReasonProjectConflict,
+		Message: "AppProject belongs to another namespace",
+	})
+	if _, err := clientset.CclusterV1alpha1().CCLInfraPlanes(namespace).
+		UpdateStatus(ctx, plane, metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	clusterConfigTimeout = 100 * time.Millisecond
+	expectError(t, "Available is False (ProjectConflict): AppProject belongs to another namespace",
+		"register", planeName, "-n", namespace, "--infra-plane", "ip")
+}
+
 func TestRegisterFailsWhenTokenNeverArrives(t *testing.T) {
 	setUpInitialized(t)
 	namespace := newNamespaceName()
@@ -676,9 +744,12 @@ func reportClusterConfig(t *testing.T, namespace string, condition func(server s
 			if err != nil {
 				continue
 			}
-			if !apimeta.SetStatusCondition(&plane.Status.Conditions, condition(string(credentials.Data[argocdv1alpha1.ClusterSecretServerKey]))) {
+			changed := apimeta.SetStatusCondition(&plane.Status.Conditions,
+				condition(string(credentials.Data[argocdv1alpha1.ClusterSecretServerKey])))
+			if !changed && plane.Status.ObservedCredentialsResourceVersion == credentials.ResourceVersion {
 				continue
 			}
+			plane.Status.ObservedCredentialsResourceVersion = credentials.ResourceVersion
 			time.Sleep(100 * time.Millisecond)
 			plane.Status.Domain = planeName + "." + namespace + ".example.com"
 			_, _ = planes.UpdateStatus(ctx, plane, metav1.UpdateOptions{})

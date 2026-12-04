@@ -115,15 +115,15 @@ func TestApplyInfraPlaneWritesPlaneAndArgoCDSecret(t *testing.T) {
 	ctx := t.Context()
 	client := newClient(t)
 
-	plane, err := client.ApplyInfraPlane(ctx, cclclient.InfraPlaneOptions{
+	plane, credentialsVersion, err := client.ApplyInfraPlaneWithCredentialsVersion(ctx, cclclient.InfraPlaneOptions{
 		Name: planeName, Server: server, BearerToken: token, CACert: caCert,
 	})
 	if err != nil {
-		t.Fatalf("ApplyInfraPlane() error = %v", err)
+		t.Fatalf("ApplyInfraPlaneWithCredentialsVersion() error = %v", err)
 	}
 	if plane.Namespace != client.Namespace() || plane.Name != planeName || plane.UID == "" {
-		t.Errorf("ApplyInfraPlane() returned %s/%s (uid %q), want the stored %s/gpu-a",
-			plane.Namespace, plane.Name, plane.UID, client.Namespace())
+		t.Errorf("ApplyInfraPlaneWithCredentialsVersion() returned %s/%s (uid %q), want the stored %s/%s",
+			plane.Namespace, plane.Name, plane.UID, client.Namespace(), planeName)
 	}
 	if plane.Spec.ClusterCredentialsRef.Name != "gpu-a-credentials" {
 		t.Errorf("spec = %+v, want clusterCredentialsRef gpu-a-credentials", plane.Spec)
@@ -138,6 +138,9 @@ func TestApplyInfraPlaneWritesPlaneAndArgoCDSecret(t *testing.T) {
 	}
 
 	secret := credentialsSecret(t, client, planeName)
+	if credentialsVersion == "" || credentialsVersion != secret.ResourceVersion {
+		t.Errorf("credentials version = %q, want %q", credentialsVersion, secret.ResourceVersion)
+	}
 	if secret.Type != corev1.SecretTypeOpaque {
 		t.Errorf("Secret type = %s, want Opaque", secret.Type)
 	}
