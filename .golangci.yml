@@ -47,9 +47,34 @@ linters:
           - dupl
           - lll
         path: internal/*
+      # Strings the tests keep as written on purpose. Commands, flags, printed rows
+      # and errors, as a user types and reads them:
       - linters:
           - goconst
-        path: _test\.go
+        path: internal/cli/.+_test\.go
+        text: '^string `(init|register|unregister|list|get|--infra-plane|True|namespace must not be empty)` has \d+ occurrences, make it a constant$'
+      # Kinds and -o values, which read_test.go writes as the CLI prints and takes
+      # them beside the CLI's constants for them, so a typo in a constant fails there:
+      - linters:
+          - goconst
+        path: internal/cli/read_test\.go
+        text: '^string `(CCLInfraPlane|CCLInfraPlaneList|CCLComponentSet|CCLComponentSetList|json|yaml)` has \d+ occurrences, but such constant `(kindCCLInfraPlane|kindInfraPlaneList|kindComponentSet|kindComponentSetList|outputJSON|outputYAML)` already exists$'
+      # The Application status as Argo CD writes it, the JSON documents compared as
+      # written, and the word a health message must not contain:
+      - linters:
+          - goconst
+        path: internal/controller/cp/.+_test\.go
+        text: '^string `(status|sync|revision|\{"replicaCount":3\}|health)` has \d+ occurrences, make it a constant$'
+      # JSON field names, as the DynamoGraphDeployment status writes them:
+      - linters:
+          - goconst
+        path: catalogs/deployments/dynamo_deployment/.+_test\.go
+        text: '^string `(observedGeneration|status)` has \d+ occurrences, make it a constant$'
+      # JSON field names, as Argo CD's cluster config writes them:
+      - linters:
+          - goconst
+        path: pkg/cclclient/.+_test\.go
+        text: '^string `(insecure|tlsClientConfig)` has \d+ occurrences, make it a constant$'
     paths:
       - third_party$
       - builtin$

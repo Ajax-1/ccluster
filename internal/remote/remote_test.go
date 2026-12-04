@@ -19,9 +19,19 @@ import (
 	argocdv1alpha1 "github.com/NVIDIA/ccluster/internal/api/argocd/v1alpha1"
 )
 
+// The infra plane the tests reach, in the team namespace.
+const (
+	teamNamespace = "team-a"
+	planeName     = "gpu-a"
+	planeDomain   = "gpu-a.example.com"
+	planeServer   = "https://gpu-a.example.com:6443"
+	// remoteToken is the bearer token the plane's credentials carry.
+	remoteToken = "remote-token"
+)
+
 func secretWith(data map[string]string) *corev1.Secret {
 	s := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "team-a", Name: "gpu-a-credentials"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: teamNamespace, Name: "gpu-a-credentials"},
 		Data:       map[string][]byte{},
 	}
 	for k, v := range data {
@@ -42,13 +52,13 @@ func TestRESTConfig(t *testing.T) {
 		{
 			name: "remote cluster with token and CA",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com:6443",
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
 				// "Y2E=" and "c25p" are base64 for "ca" and "sni", as Argo CD writes []byte.
-				"config": `{"bearerToken":"remote-token","tlsClientConfig":{"caData":"Y2E=","serverName":"api.gpu-a"}}`,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"bearerToken":"remote-token","tlsClientConfig":{"caData":"Y2E=","serverName":"api.gpu-a"}}`,
 			},
 			want: &rest.Config{
-				Host:        "https://gpu-a.example.com:6443",
-				BearerToken: "remote-token",
+				Host:        planeServer,
+				BearerToken: remoteToken,
 				TLSClientConfig: rest.TLSClientConfig{
 					CAData:     []byte("ca"),
 					ServerName: "api.gpu-a",
@@ -59,11 +69,11 @@ func TestRESTConfig(t *testing.T) {
 		{
 			name: "remote cluster with client certificate, insecure",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com:6443",
-				"config": `{"tlsClientConfig":{"insecure":true,"certData":"Y2VydA==","keyData":"a2V5"}}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"tlsClientConfig":{"insecure":true,"certData":"Y2VydA==","keyData":"a2V5"}}`,
 			},
 			want: &rest.Config{
-				Host: "https://gpu-a.example.com:6443",
+				Host: planeServer,
 				TLSClientConfig: rest.TLSClientConfig{
 					Insecure: true,
 					CertData: []byte("cert"),
@@ -75,12 +85,12 @@ func TestRESTConfig(t *testing.T) {
 		{
 			name: "remote cluster with http proxyUrl",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com:6443",
-				"config": `{"bearerToken":"remote-token","proxyUrl":"http://proxy.example.com:8080"}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"bearerToken":"remote-token","proxyUrl":"http://proxy.example.com:8080"}`,
 			},
 			want: &rest.Config{
-				Host:        "https://gpu-a.example.com:6443",
-				BearerToken: "remote-token",
+				Host:        planeServer,
+				BearerToken: remoteToken,
 				Proxy:       http.ProxyURL(&url.URL{Scheme: "http", Host: "proxy.example.com:8080"}),
 				Timeout:     RequestTimeout,
 			},
@@ -88,12 +98,12 @@ func TestRESTConfig(t *testing.T) {
 		{
 			name: "remote cluster with https proxyUrl",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com:6443",
-				"config": `{"bearerToken":"remote-token","proxyUrl":"https://proxy.example.com:8443"}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"bearerToken":"remote-token","proxyUrl":"https://proxy.example.com:8443"}`,
 			},
 			want: &rest.Config{
-				Host:        "https://gpu-a.example.com:6443",
-				BearerToken: "remote-token",
+				Host:        planeServer,
+				BearerToken: remoteToken,
 				Proxy:       http.ProxyURL(&url.URL{Scheme: "https", Host: "proxy.example.com:8443"}),
 				Timeout:     RequestTimeout,
 			},
@@ -101,12 +111,12 @@ func TestRESTConfig(t *testing.T) {
 		{
 			name: "remote cluster with socks5 proxyUrl",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com:6443",
-				"config": `{"bearerToken":"remote-token","proxyUrl":"socks5://proxy.example.com:1080"}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"bearerToken":"remote-token","proxyUrl":"socks5://proxy.example.com:1080"}`,
 			},
 			want: &rest.Config{
-				Host:        "https://gpu-a.example.com:6443",
-				BearerToken: "remote-token",
+				Host:        planeServer,
+				BearerToken: remoteToken,
 				Proxy:       http.ProxyURL(&url.URL{Scheme: "socks5", Host: "proxy.example.com:1080"}),
 				Timeout:     RequestTimeout,
 			},
@@ -118,27 +128,27 @@ func TestRESTConfig(t *testing.T) {
 		},
 		{
 			name: "in-cluster address without credentials is the local cluster",
-			data: map[string]string{"server": argocdv1alpha1.InClusterServer, "config": `{"tlsClientConfig":{"insecure":false}}`},
+			data: map[string]string{argocdv1alpha1.ClusterSecretServerKey: argocdv1alpha1.InClusterServer, argocdv1alpha1.ClusterSecretConfigKey: `{"tlsClientConfig":{"insecure":false}}`},
 			want: &rest.Config{Host: local.Host, BearerToken: local.BearerToken, Timeout: RequestTimeout},
 		},
 		{
 			name: "in-cluster address with a token uses the token",
-			data: map[string]string{"server": argocdv1alpha1.InClusterServer, "config": `{"bearerToken":"t"}`},
+			data: map[string]string{argocdv1alpha1.ClusterSecretServerKey: argocdv1alpha1.InClusterServer, argocdv1alpha1.ClusterSecretConfigKey: `{"bearerToken":"t"}`},
 			want: &rest.Config{Host: argocdv1alpha1.InClusterServer, BearerToken: "t", Timeout: RequestTimeout},
 		},
 		{
 			name: "exec plugin is unsupported",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com",
-				"config": `{"execProviderConfig":{"command":"gke-gcloud-auth-plugin"}}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"execProviderConfig":{"command":"gke-gcloud-auth-plugin"}}`,
 			},
 			wantErr: ErrUnsupportedCredentials,
 		},
 		{
 			name: "AWS IAM is unsupported",
 			data: map[string]string{
-				"server": "https://gpu-a.example.com",
-				"config": `{"awsAuthConfig":{"clusterName":"gpu-a"}}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"awsAuthConfig":{"clusterName":"gpu-a"}}`,
 			},
 			wantErr: ErrUnsupportedCredentials,
 		},
@@ -198,7 +208,7 @@ func TestRESTConfigDoesNotModifyLocal(t *testing.T) {
 }
 
 func TestRESTConfigRejectsMalformedConfig(t *testing.T) {
-	_, err := RESTConfig(secretWith(map[string]string{"server": "https://x", "config": "{"}), &rest.Config{})
+	_, err := RESTConfig(secretWith(map[string]string{argocdv1alpha1.ClusterSecretServerKey: "https://x", argocdv1alpha1.ClusterSecretConfigKey: "{"}), &rest.Config{})
 	if !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("RESTConfig() error = %v, want %v", err, ErrInvalidCredentials)
 	}
@@ -234,8 +244,8 @@ func TestRESTConfigRejectsInvalidProxyURL(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := RESTConfig(secretWith(map[string]string{
-				"server": "https://gpu-a.example.com",
-				"config": `{"proxyUrl":"` + tt.proxyURL + `"}`,
+				argocdv1alpha1.ClusterSecretServerKey: planeServer,
+				argocdv1alpha1.ClusterSecretConfigKey: `{"proxyUrl":"` + tt.proxyURL + `"}`,
 			}), &rest.Config{})
 			if !errors.Is(err, ErrInvalidCredentials) {
 				t.Fatalf("RESTConfig() error = %v, want %v", err, ErrInvalidCredentials)

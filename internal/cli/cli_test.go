@@ -32,6 +32,7 @@ import (
 	"sigs.k8s.io/yaml"
 
 	cclusternvidiacomv1alpha1 "github.com/NVIDIA/ccluster/api/ccluster/v1alpha1"
+	argocdv1alpha1 "github.com/NVIDIA/ccluster/internal/api/argocd/v1alpha1"
 	"github.com/NVIDIA/ccluster/pkg/cclclient"
 	"github.com/NVIDIA/ccluster/pkg/client/clientset/versioned"
 )
@@ -675,7 +676,7 @@ func reportClusterConfig(t *testing.T, namespace string, condition func(server s
 			if err != nil {
 				continue
 			}
-			if !apimeta.SetStatusCondition(&plane.Status.Conditions, condition(string(credentials.Data["server"]))) {
+			if !apimeta.SetStatusCondition(&plane.Status.Conditions, condition(string(credentials.Data[argocdv1alpha1.ClusterSecretServerKey]))) {
 				continue
 			}
 			time.Sleep(100 * time.Millisecond)
@@ -744,10 +745,10 @@ func credentialsConfig(t *testing.T, namespace string) credentials {
 		t.Fatal(err)
 	}
 	var config cclclient.ClusterConfig
-	if err := yaml.Unmarshal(secret.Data["config"], &config); err != nil {
+	if err := yaml.Unmarshal(secret.Data[argocdv1alpha1.ClusterSecretConfigKey], &config); err != nil {
 		t.Fatal(err)
 	}
-	return credentials{server: string(secret.Data["server"]), config: config}
+	return credentials{server: string(secret.Data[argocdv1alpha1.ClusterSecretServerKey]), config: config}
 }
 
 // run executes ccluster with args and returns what it printed.
