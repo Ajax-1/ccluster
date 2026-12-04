@@ -61,8 +61,8 @@ func TestEntry(t *testing.T) {
 			values: nil,
 		},
 		{
-			// The builder omits the Application's helm block when Values is
-			// nil or empty, so storing {} would defeat that and hand Helm a
+			// The builder omits the Application's values document when Values
+			// is nil or empty, so storing {} would defeat that and hand Helm a
 			// meaningless override.
 			name:   "values marshalling to an empty object are dropped",
 			values: stubValues{},

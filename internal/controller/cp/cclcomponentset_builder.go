@@ -95,7 +95,12 @@ func (r *CCLComponentSetReconciler) applicationSpec(
 			// path, not chart: the catalog is a Git repository, and source.chart
 			// would make Argo CD look for a chart of that name in a Helm registry.
 			Path: component.Chart,
-			Helm: helmValues(component.Values),
+			Helm: &argocdv1alpha1.ApplicationSourceHelm{
+				// The component's name, not the Application's: charts name their objects
+				// after the release, and the set's name only lengthens them (DESIGN.md).
+				ReleaseName: component.Name,
+				Values:      helmValues(component.Values),
+			},
 		},
 		Destination: argocdv1alpha1.ApplicationDestination{
 			// By name, not by server: the name is the one the CCLInfraPlane's mirrored
@@ -121,18 +126,18 @@ func (r *CCLComponentSetReconciler) applicationSpec(
 
 // helmValues serializes component values with the conversion Argo CD uses for valuesObject.
 // The YAML string preserves explicit nulls in comparedTo and normalizes key order and
-// number formatting for spec comparisons.
-func helmValues(values *apiextensionsv1.JSON) *argocdv1alpha1.ApplicationSourceHelm {
+// number formatting for spec comparisons. It is empty when the component has no values.
+func helmValues(values *apiextensionsv1.JSON) string {
 	if values == nil || len(values.Raw) == 0 {
-		return nil
+		return ""
 	}
 	document, err := yaml.JSONToYAML(values.Raw)
 	if err != nil {
 		// The API server validates JSON. Preserve invalid bytes from direct callers
 		// rather than silently dropping their values.
-		return &argocdv1alpha1.ApplicationSourceHelm{Values: string(values.Raw)}
+		return string(values.Raw)
 	}
-	return &argocdv1alpha1.ApplicationSourceHelm{Values: string(document)}
+	return string(document)
 }
 
 // ignoreDifferences writes a chart's drift rules as Argo CD ignoreDifferences. A rule

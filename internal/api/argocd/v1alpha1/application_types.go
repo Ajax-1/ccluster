@@ -186,10 +186,6 @@ func (s *ApplicationSource) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*plain)(s)); err != nil {
 		return err
 	}
-	if s.Helm != nil && s.Helm.Values == "" && s.Helm.Unmodelled == nil {
-		// Normalize an empty helm block to the absent block used by the operator.
-		s.Helm = nil
-	}
 	rest, err := unmodelledKeys(data, sourceKeys)
 	s.Unmodelled = rest
 	return err
@@ -202,13 +198,16 @@ type ApplicationSourceHelm struct {
 	// Argo CD's status merge patch removes null-valued keys from an object.
 	Values string `json:"values,omitempty"`
 
+	// releaseName is the Helm release name. Argo CD uses the Application's name without it.
+	ReleaseName string `json:"releaseName,omitempty"`
+
 	// Unmodelled retains other non-zero Helm fields, including valueFiles and parameters.
 	// See ApplicationSource.Unmodelled.
 	Unmodelled map[string]apiextensionsv1.JSON `json:"-"`
 }
 
 // helmKeys are the keys ApplicationSourceHelm models.
-var helmKeys = []string{"values"}
+var helmKeys = []string{"values", "releaseName"}
 
 func (h *ApplicationSourceHelm) UnmarshalJSON(data []byte) error {
 	type plain ApplicationSourceHelm

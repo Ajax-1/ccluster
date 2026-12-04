@@ -664,12 +664,9 @@ func TestApplicationNameCollidesAcrossComponentSets(t *testing.T) {
 // TestHelmValuesKeepsNullValuedKeys verifies that YAML values retain explicit nulls.
 // A null inside valuesObject would be removed by Argo CD's status merge patch.
 func TestHelmValuesKeepsNullValuedKeys(t *testing.T) {
-	helm := helmValues(&apiextensionsv1.JSON{Raw: []byte(`{"kept":"yes","cleared":null}`)})
-	if helm == nil {
-		t.Fatal("helmValues returned nil for a non-empty document")
-	}
-	if !strings.Contains(helm.Values, "cleared: null") {
-		t.Errorf("values = %q, want it to carry the null-valued key", helm.Values)
+	values := helmValues(&apiextensionsv1.JSON{Raw: []byte(`{"kept":"yes","cleared":null}`)})
+	if !strings.Contains(values, "cleared: null") {
+		t.Errorf("values = %q, want it to carry the null-valued key", values)
 	}
 }
 
@@ -680,16 +677,16 @@ func TestHelmValuesMatchesArgoCDRendering(t *testing.T) {
 	if err != nil {
 		t.Fatalf("JSONToYAML: %v", err)
 	}
-	if got := helmValues(&apiextensionsv1.JSON{Raw: raw}); got.Values != string(want) {
-		t.Errorf("values = %q, want %q", got.Values, string(want))
+	if got := helmValues(&apiextensionsv1.JSON{Raw: raw}); got != string(want) {
+		t.Errorf("values = %q, want %q", got, string(want))
 	}
 }
 
-// TestHelmValuesIsAbsentWithoutValues verifies that omitted values produce no helm block.
-func TestHelmValuesIsAbsentWithoutValues(t *testing.T) {
+// TestHelmValuesIsEmptyWithoutValues verifies that omitted values produce no values document.
+func TestHelmValuesIsEmptyWithoutValues(t *testing.T) {
 	for _, values := range []*apiextensionsv1.JSON{nil, {Raw: []byte{}}} {
-		if got := helmValues(values); got != nil {
-			t.Errorf("helmValues(%v) = %+v, want nil", values, got)
+		if got := helmValues(values); got != "" {
+			t.Errorf("helmValues(%v) = %q, want empty", values, got)
 		}
 	}
 }
@@ -782,9 +779,6 @@ func mergeInto(base, overlay map[string]any) {
 // Zero values are ignored; empty objects that select a source type are retained.
 func TestZeroValuedUnmodelledFieldsAreIgnored(t *testing.T) {
 	set := componentSetWith("a")
-	// With values, so that the helm cases patch a block that is already there rather
-	// than adding one.
-	set.Spec.Components[0].Values = &apiextensionsv1.JSON{Raw: []byte(`{"replicaCount":3}`)}
 	desired := (&CCLComponentSetReconciler{}).applicationSpec(set, set.Spec.Components[0])
 
 	tests := []struct {
@@ -870,10 +864,11 @@ func TestHelmValuesIgnoresValueFormatting(t *testing.T) {
 	}
 }
 
-// TestApplicationSpecOmitsHelmWhenValuesAbsent covers the len(Raw) > 0 guard. The
+// TestApplicationSpecOmitsValuesWhenAbsent covers the len(Raw) > 0 guard. The
 // values-present path is asserted by the envtest suite; this is the branch that is easy
-// to drop, and dropping it emits an empty helm block on every valueless component.
-func TestApplicationSpecOmitsHelmWhenValuesAbsent(t *testing.T) {
+// to drop, and dropping it emits a values document on a component whose values are present
+// but empty.
+func TestApplicationSpecOmitsValuesWhenAbsent(t *testing.T) {
 	reconciler := &CCLComponentSetReconciler{
 		CatalogRepoURL:  "https://github.com/NVIDIA/ccluster",
 		CatalogRevision: "main",
@@ -898,8 +893,8 @@ func TestApplicationSpecOmitsHelmWhenValuesAbsent(t *testing.T) {
 					Values:    test.values,
 				},
 			})
-			if spec.Source.Helm != nil {
-				t.Errorf("Source.Helm = %+v, want nil", spec.Source.Helm)
+			if spec.Source.Helm.Values != "" {
+				t.Errorf("Source.Helm.Values = %q, want empty", spec.Source.Helm.Values)
 			}
 		})
 	}

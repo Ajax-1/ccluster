@@ -518,7 +518,7 @@ has to be a DNS label and unique on the cluster, and neither operator treats any
 specially. The catalog's `ingress_nginx` chart labels its controller Service `ingress`, and
 another chart exposes a LoadBalancer the same way, under its own name, with no operator or
 API change. The label, not the name, identifies a Service: the name follows the Helm
-release, which differs between a `CCLComponentSet` and a `helm install`. Like a Verifier, this reads live Services, never Argo CD or Helm release
+release, which may differ between a `CCLComponentSet` and a `helm install`. Like a Verifier, this reads live Services, never Argo CD or Helm release
 state, and an address not assigned yet does not fail `Verified`: it means not reachable
 yet, not misconfigured.
 
@@ -646,13 +646,23 @@ AppProject (`cclcomponentset_builder.go`):
 ```go
 Project: <componentSet.Namespace>,
 Source: { RepoURL: <--catalog-repo-url>, TargetRevision: <--catalog-revision>,
-          Path: component.Chart, Helm: helmValues(component.Values) },
+          Path: component.Chart,
+          Helm: { ReleaseName: component.Name, Values: helmValues(component.Values) } },
 Destination: { Name: "<componentSet.Namespace>-<component.InfraPlaneRef.Name>",
                Namespace: component.Namespace },
 SyncPolicy: { Automated: {Prune: true, SelfHeal: true},
               SyncOptions: ["CreateNamespace=true", "ServerSideApply=true"] },
 IgnoreDifferences: <the chart's DriftFunc, if registered>(),
 ```
+
+The chart renders under the component's name, not the Application's, which Argo CD would
+use otherwise. Charts name their objects after the release, and the set's name in the
+Application's name keeps Applications apart in the CCLComponentSet's namespace, which the
+objects on the plane do not need. With it, a set such as `c12345-cluster-base` made
+`dynamo_platform`'s webhook Service name longer than the 63 characters Kubernetes allows.
+Two sets that install the same component into one plane render the same names, so their
+cluster-scoped objects, such as ClusterRoles, and their objects in a shared namespace
+collide; a plane takes one `cluster_base`.
 
 Argo CD picks these up because the cp chart sets `application.namespaces: "*"`, and accepts
 them because the project's `sourceNamespaces` names the namespace. Since Applications and
@@ -845,10 +855,9 @@ Comparison has the following rules:
 - Retain unmodelled source keys on read so a field such as `helm.valueFiles` affects both
   spec reconciliation and completion. Replacing `/spec` clears source drift. Argo CD's
   status patch then removes those keys from `comparedTo` by diffing old and new status.
-- Ignore zero-valued unmodelled keys and normalize an empty `helm` block to nil. This
-  matches Argo CD's omitted optional fields and prevents future zero-valued CRD defaults
-  from causing repeated spec writes. Empty `kustomize` and `plugin` objects are retained
-  because they select the source type.
+- Ignore zero-valued unmodelled keys. This matches Argo CD's omitted optional fields and
+  prevents future zero-valued CRD defaults from causing repeated spec writes. Empty
+  `kustomize` and `plugin` objects are retained because they select the source type.
 - Serialize values canonically so key order, whitespace and number formatting do not
   cause another spec write or prevent completion.
 - Ask Argo CD for no sync at all. An Application whose `spec.source` differs from

@@ -464,8 +464,12 @@ var _ = Describe("CCLComponentSet Controller", func() {
 			settle()
 			release(firstComponent)
 
-			By("omitting the helm block for a component with no values")
-			Expect(getApplication(firstComponent).Spec.Source.Helm).To(BeNil())
+			By("releasing each chart under its component's name")
+			Expect(getApplication(firstComponent).Spec.Source.Helm.ReleaseName).To(Equal(firstComponent))
+			Expect(getApplication(secondComponent).Spec.Source.Helm.ReleaseName).To(Equal(secondComponent))
+
+			By("omitting the values for a component with no values")
+			Expect(getApplication(firstComponent).Spec.Source.Helm.Values).To(BeEmpty())
 
 			By("rendering the component's values for a component that has them")
 			helm := getApplication(secondComponent).Spec.Source.Helm
@@ -672,6 +676,16 @@ var _ = Describe("CCLComponentSet Controller", func() {
 			reconcileAndGet()
 
 			Expect(getApplication(firstComponent).Spec.Source.RepoURL).To(Equal(repoURL))
+
+			By("removing the helm block, as an Application written without a release name has it")
+			Expect(k8sClient.Patch(ctx, getApplication(firstComponent), client.RawPatch(types.MergePatchType,
+				[]byte(`{"spec":{"source":{"helm":null}}}`)))).To(Succeed())
+			Expect(getApplication(firstComponent).Spec.Source.Helm).To(BeNil())
+
+			reconcileAndGet()
+
+			Expect(getApplication(firstComponent).Spec.Source.Helm).
+				To(HaveField("ReleaseName", firstComponent))
 		})
 
 		// The source fields the operator does not model are the ones a drift test would

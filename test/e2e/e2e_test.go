@@ -1553,7 +1553,7 @@ type: kubernetes.io/service-account-token
 					}, 8*time.Minute).Should(Succeed())
 
 					// The Deployment's name is the chart's business - the upstream chart names
-					// it after the Helm release, which Argo CD sets to the Application name -
+					// it after the Helm release, which the operator sets to the component name -
 					// so it is taken from the resources the Application reports managing.
 					By("finding the Deployment Argo CD manages for the component")
 					out, err := utils.Run(exec.Command("kubectl", "get", "application", applicationName,
@@ -1562,6 +1562,8 @@ type: kubernetes.io/service-account-token
 					managedDeployments := strings.Fields(out)
 					Expect(managedDeployments).To(HaveLen(1), "expected the argo-rollouts chart to install exactly one Deployment")
 					controllerDeployment := managedDeployments[0]
+					Expect(controllerDeployment).To(HavePrefix("argo-rollouts"),
+						"the chart did not render under the component's name")
 
 					By("mutating a live resource Argo CD manages")
 					_, err = utils.Run(t.cluster.Kubectl("scale", "deployment",
@@ -1862,9 +1864,8 @@ type: kubernetes.io/service-account-token
 				applyCCLInfraPlane(planeName, credentialsName)
 				waitInfraPlaneAvailable(planeName)
 
-				// The helm block as stored and as Argo CD recorded comparing it. A
-				// missing one decodes to an empty RawMessage, which is the state under
-				// test.
+				// The helm block as stored and as Argo CD recorded comparing it. Without
+				// values it holds only the release name, which is the state under test.
 				helmBlocks := func(g Gomega) (spec, compared string) {
 					out, err := utils.Run(exec.Command("kubectl", "get", "application",
 						applicationName, "-n", crNamespace, "-o", "json"))
@@ -1910,19 +1911,20 @@ type: kubernetes.io/service-account-token
 				GinkgoWriter.Printf("spec.source.helm:        %s\ncomparedTo.source.helm:  %s\n",
 					specHelm, comparedHelm)
 
-				By("removing the values, which takes helm out of the source")
+				By("removing the values, which takes them out of the helm block")
 				applyKedaCCLComponentSetWithoutValues(componentSetName, planeName)
+				withoutValues := `{"releaseName":"keda"}`
 				Eventually(func(g Gomega) {
 					spec, _ := helmBlocks(g)
-					g.Expect(spec).To(BeEmpty(), "the operator did not drop the helm block")
+					g.Expect(spec).To(MatchJSON(withoutValues), "the operator did not drop the values")
 				}, 2*time.Minute).Should(Succeed())
 
-				By("waiting for Argo CD to drop it from comparedTo and the rollout to finish")
+				By("waiting for Argo CD to drop them from comparedTo and the rollout to finish")
 				Eventually(func(g Gomega) {
 					spec, compared := helmBlocks(g)
-					g.Expect(spec).To(BeEmpty())
-					g.Expect(compared).To(BeEmpty(),
-						"helm stayed in comparedTo, so no comparison can match the spec again: %s",
+					g.Expect(spec).To(MatchJSON(withoutValues))
+					g.Expect(compared).To(MatchJSON(withoutValues),
+						"values stayed in comparedTo, so no comparison can match the spec again: %s",
 						compared)
 					g.Expect(componentSetCondition(componentSetName, conditionProgressing, "reason")).
 						To(Equal("RolloutComplete"))
@@ -2497,7 +2499,8 @@ func applyKedaCCLComponentSet(name, planeName string, operatorReplicas int) {
 }
 
 // applyKedaCCLComponentSetWithoutValues is the same component with no values at all, so
-// that applying it over the one above takes helm back out of the Application's source.
+// that applying it over the one above takes the values back out of the Application's
+// helm block.
 // kubectl apply removes a field the manifest no longer has.
 func applyKedaCCLComponentSetWithoutValues(name, planeName string) {
 	GinkgoHelper()

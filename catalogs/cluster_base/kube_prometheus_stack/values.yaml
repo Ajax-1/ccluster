@@ -7,9 +7,8 @@ kube-prometheus-stack:
   # value yields fullname "prometheus-op-kube-prometh" and Prometheus Service
   # "prometheus-op-kube-prometh-prometheus" — the fixed name the (unmodifiable)
   # inference_deployment_v3 KEDA ScaledObject and prometheus-adapter expect.
-  # Without this, the cluster-prefixed Argo release name (e.g.
-  # "<cluster>-kube-prometheus-stack") produces "<cluster>-kube-prometheus-stac-prometheus",
-  # which those consumers can't resolve.
+  # Without this, the release name, the component's name ("kube-prometheus-stack"),
+  # produces "kube-prometheus-stack-prometheus", which those consumers can't resolve.
   fullnameOverride: prometheus-op-kube-prometheus-stack
   defaultRules:
     rules:
@@ -32,7 +31,7 @@ kube-prometheus-stack:
       remoteWrite: []
       # Mirror IaC: select all monitors/rules regardless of the `release:` label,
       # so the envoy-stats PodMonitor / pod-rules (labelled `release: kube-prometheus-stack`)
-      # are scraped even though the Prometheus release name is cluster-prefixed.
+      # are scraped whatever the component is named.
       # This provides envoy_http_downstream_rq_active, the metric KEDA scales on.
       ruleSelectorNilUsesHelmValues: false
       serviceMonitorSelectorNilUsesHelmValues: false
