@@ -10,6 +10,7 @@
   },
   "scripts": {
     "fetch-styles": "node scripts/fetch-kui-styles.js",
+    "update-styles-lock": "node scripts/fetch-kui-styles.js --update-lock",
     "predev": "node scripts/fetch-kui-styles.js",
     "dev": "vite",
     "prebuild": "node scripts/fetch-kui-styles.js",

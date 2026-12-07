@@ -324,7 +324,12 @@ Kaizen publishes its stylesheets only to NVIDIA's CDN, so `ui/scripts/fetch-kui-
 runs before every build and dev server. It downloads `base-external.css` and
 `components.css` for the installed Kaizen version into `ui/src/generated/` (not
 committed), dropping the `@font-face` rules that load fonts from the CDN, and the build
-bundles them. `make ui-build` therefore needs network access. The page uses
+bundles them. `make ui-build` therefore needs network access. Each file must match the
+sha256 that `ui/kui-styles.lock.json` pins for it at that Kaizen version, or the script
+fails before writing anything. After upgrading Kaizen, pin the new version's files with
+`npm run update-styles-lock` in `ui/` and commit the lock file. A mismatch on the same
+version means the CDN changed the file: check the change first, then re-pin with
+`npm run update-styles-lock -- --force`. The page uses
 `base-external.css`, Kaizen's base for open-source projects: `base.css` adds NVIDIA Sans
 and proprietary icons that only NVIDIA-licensed projects may ship. Kaizen's themes
 follow `prefers-color-scheme`.
