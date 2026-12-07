@@ -26,8 +26,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// version is the release version, stamped by the Makefile with
-// -ldflags "-X github.com/NVIDIA/ccluster/internal/cli.version=...". A binary built
+// version is stamped by the Makefile with
+// -ldflags "-X github.com/NVIDIA/ccluster/internal/cli.version=...": the release version,
+// or without one the development version plus +<sha> (see CLI_LDFLAGS). A binary built
 // without it, such as one from go install, reports its module version instead.
 var version string
 
