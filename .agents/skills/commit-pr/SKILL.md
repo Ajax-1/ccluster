@@ -35,7 +35,10 @@ branch that has not been pushed yet; an open PR takes new commits as in step 7.
 ## 2. Pre-commit checks
 
 Run `make pre-commit`. It runs every row below except `test-e2e` and `check-go-version`,
-then lists what it changed: commit the regenerated files. `check-headers` reads tracked
+and runs the `ui/` row only when something under `ui/` or `internal/server/ui/` differs
+from the merge base with `main`, whether committed, staged, unstaged or untracked;
+`make pre-commit UI=true` runs that row anyway and `UI=false` skips it. Then it lists what
+it changed: commit the regenerated files. `check-headers` reads tracked
 files only, so `git add` new files first. To run only what applies, use the table and skip
 a group only if none of its inputs changed.
 
