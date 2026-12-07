@@ -13,10 +13,11 @@ kube-prometheus-stack:
   defaultRules:
     rules:
       kubeHpaMaxedOut: false
-  alertmanager:
-    config:
-      route: {}
-      receivers: []
+  # Upstream defaults config to a no-op 'null' receiver and routes Watchdog to
+  # 'null', so a fresh install reconciles without reaching an unconfigured
+  # endpoint. When setting config.route and config.receivers (e.g. AWS SNS) for
+  # production, keep 'null' in receivers or replace route.routes too.
+  alertmanager: {}
   grafana:
     enabled: false
   prometheus:
