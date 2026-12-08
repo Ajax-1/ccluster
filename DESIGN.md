@@ -645,6 +645,12 @@ CEL validation enforces unique component names, at most 50 components, and
 `metadata.name` ≤ 63 characters — the name is used as a label value on the generated
 Applications.
 
+The schema caps each component name at 25 characters. The name is the Helm release name,
+which Helm caps at 53, and it starts many object names (see the generated Application,
+below). 25 leaves room for suffixes such as the 32 characters `dynamo_platform` adds for
+its webhook Service. It is headroom, not a guarantee: a chart can add more, and many add
+their own name too when the component's does not contain it.
+
 Ordering is **positional** rather than a `dependsOn` graph because nothing yet needs to
 express one. If that changes, the existing list order remains a valid topological order, so
 adding dependencies will not invalidate objects written today.

@@ -55,11 +55,13 @@ class ComponentSpec(BaseModel):
     """
     name: Annotated[
         str,
-        Field(max_length=63, min_length=1, pattern="^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"),
+        Field(max_length=25, min_length=1, pattern="^[a-z0-9]([-a-z0-9]*[a-z0-9])?$"),
     ]
     """
     name identifies the component within this CCLComponentSet. It is templated into
-    the generated Argo CD Application's name, so it has to be DNS-1123.
+    the generated Argo CD Application's name, so it has to be DNS-1123. It is also the
+    Helm release name, which Helm caps at 53 characters and many charts start their
+    object names with, so it is kept short to leave room for their suffixes.
     """
     namespace: Annotated[
         str,

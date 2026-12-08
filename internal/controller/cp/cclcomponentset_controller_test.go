@@ -648,6 +648,25 @@ var _ = Describe("CCLComponentSet Controller", func() {
 			Expect(err.Error()).To(ContainSubstring("at most 63 characters"))
 		})
 
+		It("should cap each component name at 25 characters", func() {
+			createWith := func(component string) error {
+				return k8sClient.Create(ctx, &cclusternvidiacomv1alpha1.CCLComponentSet{
+					ObjectMeta: metav1.ObjectMeta{Name: componentSetName, Namespace: namespace},
+					Spec: cclusternvidiacomv1alpha1.CCLComponentSetSpec{
+						Components: []cclusternvidiacomv1alpha1.ComponentSpec{onPlaneA(component)},
+					},
+				}, client.DryRunAll)
+			}
+
+			By("rejecting 26 characters")
+			err := createWith(strings.Repeat("k", 26))
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring("spec.components[0].name"))
+
+			By("accepting 25")
+			Expect(createWith(strings.Repeat("k", 25))).To(Succeed())
+		})
+
 		// The controller survives an empty spec too, since it writes at most as many
 		// components as the spec has, but nothing about it is meaningful.
 		It("should reject a CCLComponentSet with no components", func() {
