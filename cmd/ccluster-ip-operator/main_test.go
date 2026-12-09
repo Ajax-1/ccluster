@@ -6,21 +6,32 @@ SPDX-License-Identifier: Apache-2.0
 package main
 
 import (
-	"flag"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/NVIDIA/ccluster/internal/controller/ip"
-	"github.com/NVIDIA/ccluster/internal/manager"
 )
 
+// TestValidateFlags writes the flag and variable names out: main registers the flags under
+// the same constants validateFlags reports, so renaming a flag fails this test.
 func TestValidateFlags(t *testing.T) {
+	const (
+		whileFailingFlag = "--recheck-while-failing"
+		whileFailingEnv  = "$CCLUSTER_RECHECK_WHILE_FAILING"
+		whenVerifiedFlag = "--recheck-when-verified"
+		whenVerifiedEnv  = "$CCLUSTER_RECHECK_WHEN_VERIFIED"
+	)
+	whileFailing, whenVerified := recheckWhileFailing, recheckWhenVerified
+	t.Cleanup(func() {
+		recheckWhileFailing, recheckWhenVerified = whileFailing, whenVerified
+	})
 	for _, tc := range []struct {
 		name         string
 		whileFailing time.Duration
 		whenVerified time.Duration
 		wantFlag     string
+		wantEnv      string
 	}{
 		{
 			name:         "defaults are valid",
@@ -31,25 +42,29 @@ func TestValidateFlags(t *testing.T) {
 			name:         "zero while failing is rejected",
 			whileFailing: 0,
 			whenVerified: time.Minute,
-			wantFlag:     "--recheck-while-failing",
+			wantFlag:     whileFailingFlag,
+			wantEnv:      whileFailingEnv,
 		},
 		{
 			name:         "negative while failing is rejected",
 			whileFailing: -time.Second,
 			whenVerified: time.Minute,
-			wantFlag:     "--recheck-while-failing",
+			wantFlag:     whileFailingFlag,
+			wantEnv:      whileFailingEnv,
 		},
 		{
 			name:         "zero when verified is rejected",
 			whileFailing: 30 * time.Second,
 			whenVerified: 0,
-			wantFlag:     "--recheck-when-verified",
+			wantFlag:     whenVerifiedFlag,
+			wantEnv:      whenVerifiedEnv,
 		},
 		{
 			name:         "negative when verified is rejected",
 			whileFailing: 30 * time.Second,
 			whenVerified: -time.Minute,
-			wantFlag:     "--recheck-when-verified",
+			wantFlag:     whenVerifiedFlag,
+			wantEnv:      whenVerifiedEnv,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -62,28 +77,10 @@ func TestValidateFlags(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), tc.wantFlag) {
-				t.Fatalf("validateFlags() error = %v, want one naming %s", err, tc.wantFlag)
+			if err == nil || !strings.Contains(err.Error(), tc.wantFlag) ||
+				!strings.Contains(err.Error(), tc.wantEnv) {
+				t.Fatalf("validateFlags() error = %v, want one naming %s and %s", err, tc.wantFlag, tc.wantEnv)
 			}
 		})
-	}
-}
-
-func TestRecheckFlagsFromEnv(t *testing.T) {
-	fs := flag.NewFlagSet("test", flag.ContinueOnError)
-	whileFailing := fs.Duration("recheck-while-failing", ip.DefaultRecheckWhileFailing, "")
-	whenVerified := fs.Duration("recheck-when-verified", ip.DefaultRecheckWhenVerified, "")
-
-	err := manager.DefaultFlagsFromEnv(fs, nil, func(name string) string {
-		return map[string]string{
-			"CCLUSTER_RECHECK_WHILE_FAILING": "15s",
-			"CCLUSTER_RECHECK_WHEN_VERIFIED": "2m",
-		}[name]
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if *whileFailing != 15*time.Second || *whenVerified != 2*time.Minute {
-		t.Errorf("got %s and %s, want 15s and 2m", *whileFailing, *whenVerified)
 	}
 }

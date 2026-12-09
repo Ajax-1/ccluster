@@ -112,7 +112,8 @@ var _ = Describe("IP operator", Ordered, func() {
 
 		installClusterBase(ip)
 
-		// The operator rechecks failing components every minute.
+		// The operator rechecks failing components every
+		// --recheck-while-failing (30s by default).
 		By("reporting the checked cluster_base components verified")
 		Eventually(func(g Gomega) {
 			_, message := verified(g)

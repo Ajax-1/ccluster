@@ -46,9 +46,7 @@ manager:
   ##   conflict.
   ## - CCLUSTER_RECHECK_WHEN_VERIFIED (default 1m) is how often it re-runs them once
   ##   everything passes. Both must be positive Go durations, such as 30s or 2m.
-  envOverrides:
-    CCLUSTER_RECHECK_WHILE_FAILING: 30s
-    CCLUSTER_RECHECK_WHEN_VERIFIED: 1m
+  envOverrides: {}
 
   ## Full EnvVar entries, rendered before envOverrides, for variables that need more
   ## than a value, such as one read from a Secret.

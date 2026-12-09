@@ -655,7 +655,8 @@ var _ = Describe("Manager", Ordered, func() {
 				DeferCleanup(uninstallClusterBase, t.cluster)
 				installClusterBase(t.cluster)
 
-				// The infra-plane operator rechecks a failing component every minute.
+				// The infra-plane operator rechecks a failing component every
+				// --recheck-while-failing (30s by default).
 				By("following the verdict as it changes on the plane's cluster")
 				Eventually(func(g Gomega) {
 					expectBaseComponentsVerified(g,

@@ -375,9 +375,9 @@ const crossClusterTimeout = 3 * time.Minute
 
 // watchTimeout is the patience for a status change on an infra-plane cluster to reach the
 // CCLInfraPlane, which only the remote watch brings over in time. It covers the
-// infra-plane operator's one-minute recheck of a failing component and stays well inside
-// the cp operator's default --infraplane-resync-period of 5m, so a resync cannot stand in
-// for a broken watch.
+// infra-plane operator's recheck of a failing component, every --recheck-while-failing
+// (30s by default), and stays well inside the cp operator's default
+// --infraplane-resync-period of 5m, so a resync cannot stand in for a broken watch.
 const watchTimeout = 2 * time.Minute
 
 // ingressLoadBalancerIP is the address createIngressLoadBalancer assigns, from the

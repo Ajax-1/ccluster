@@ -42,6 +42,13 @@ var (
 	recheckWhenVerified time.Duration
 )
 
+// Names of the re-verification flags, shared by main, which registers them, and
+// validateFlags, which names them and their CCLUSTER_ variables in its errors.
+const (
+	recheckWhileFailingFlag = "recheck-while-failing"
+	recheckWhenVerifiedFlag = "recheck-when-verified"
+)
+
 func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(cclusternvidiacomv1alpha1.AddToScheme(scheme))
@@ -57,10 +64,10 @@ func main() {
 	inherited := map[string]bool{}
 	flag.VisitAll(func(f *flag.Flag) { inherited[f.Name] = true })
 
-	flag.DurationVar(&recheckWhileFailing, "recheck-while-failing", ip.DefaultRecheckWhileFailing,
+	flag.DurationVar(&recheckWhileFailing, recheckWhileFailingFlag, ip.DefaultRecheckWhileFailing,
 		"How often every cluster_base Verifier runs again while any component fails or "+
 			"two LoadBalancers conflict. Must be positive.")
-	flag.DurationVar(&recheckWhenVerified, "recheck-when-verified", ip.DefaultRecheckWhenVerified,
+	flag.DurationVar(&recheckWhenVerified, recheckWhenVerifiedFlag, ip.DefaultRecheckWhenVerified,
 		"How often every cluster_base Verifier runs again once all components pass and "+
 			"no LoadBalancers conflict. Must be positive.")
 
@@ -85,12 +92,20 @@ func main() {
 	}
 }
 
+// validateFlags rejects a non-positive re-verification interval. Each error names the flag
+// and its variable: chart installs set the variable, through manager.envOverrides.
 func validateFlags() error {
-	if recheckWhileFailing <= 0 {
-		return fmt.Errorf("--recheck-while-failing must be positive, got %s", recheckWhileFailing)
-	}
-	if recheckWhenVerified <= 0 {
-		return fmt.Errorf("--recheck-when-verified must be positive, got %s", recheckWhenVerified)
+	for _, interval := range []struct {
+		flag  string
+		value time.Duration
+	}{
+		{flag: recheckWhileFailingFlag, value: recheckWhileFailing},
+		{flag: recheckWhenVerifiedFlag, value: recheckWhenVerified},
+	} {
+		if interval.value <= 0 {
+			return fmt.Errorf("--%s or $%s must be positive, got %s",
+				interval.flag, manager.FlagEnvVar(interval.flag), interval.value)
+		}
 	}
 	return nil
 }
