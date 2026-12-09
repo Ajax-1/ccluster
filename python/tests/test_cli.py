@@ -147,12 +147,21 @@ class FakeCCLClient:
     def delete_infraplane(self, *, name):
         self.deleted = name
 
-    def apply_infraplane_with_credentials_version(self, **kwargs):
-        self.applied = kwargs
+    def apply_infraplane_with_credentials_version(
+        self,
+        *,
+        name,
+        server=None,
+        bearer_token=None,
+        ca_cert=None,
+        server_name=None,
+    ):
+        self.applied = {
+            "name": name, "server": server,
+            "bearer_token": bearer_token, "ca_cert": ca_cert, "server_name": server_name,
+        }
         return (
-            SimpleNamespace(
-                metadata=SimpleNamespace(name=kwargs["name"], namespace=self.namespace)
-            ),
+            SimpleNamespace(metadata=SimpleNamespace(name=name, namespace=self.namespace)),
             self.credentials_version,
         )
 

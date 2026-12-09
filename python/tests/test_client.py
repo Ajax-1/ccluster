@@ -300,6 +300,24 @@ def test_apply_infraplane_writes_server_name(fake):
     }
 
 
+def test_apply_infraplane_with_credentials_version_writes_server_name(fake):
+    # register calls this method directly with server_name=, so check that keyword here
+    # too: the CLI tests use a fake client.
+    c, dyn = make_client(fake)
+
+    _, version = c.apply_infraplane_with_credentials_version(
+        name="edge-1",
+        server="https://10.0.0.5:6443",
+        bearer_token="tok",
+        ca_cert=CA,
+        server_name="kubernetes.default.svc",
+    )
+
+    assert version == "apply-2"
+    config = json.loads(dyn.applied[1][2]["stringData"]["config"])
+    assert config["tlsClientConfig"]["serverName"] == "kubernetes.default.svc"
+
+
 def test_apply_infraplane_omits_empty_server_name(fake):
     c, dyn = make_client(fake)
 
